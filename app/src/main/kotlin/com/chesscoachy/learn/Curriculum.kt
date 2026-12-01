@@ -96,8 +96,9 @@ object Curriculum {
                     "hanging", "What can be taken?", "A · Alarms",
                     "Find the enemy piece you can win — and notice when yours can be won.",
                     listOf(
-                        TeachCard("En prise", "A piece is 'en prise' when the opponent can win material by capturing it: undefended and attacked, attacked more often than defended, or attacked by something cheaper. Red rings = pieces that can be won right now.", line = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. Nxe5", overlay = CardOverlay.EN_PRISE),
+                        TeachCard("En prise", "A piece is 'en prise' when the opponent can win material by capturing it: undefended and attacked, attacked more often than defended, or attacked by something cheaper. Red rings = pieces that are en prise by counting. Counting is only step one — the last card shows why.", line = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. Nxe5", overlay = CardOverlay.EN_PRISE),
                         TeachCard("The exchange count", "To check a capture: list the captures on that square in order, cheapest piece first, for both sides. Add up what you win and lose. If the total is positive, take it.", fen = "4k3/8/4p3/3n4/2B5/4N3/8/4K3 w - - 0 1", overlay = CardOverlay.ATTACKERS_DEFENDERS, focus = "d5"),
+                        TeachCard("Poisoned pieces", "Counting is not enough. Here the bishop on e5 is attacked by the d4 pawn and defended only by the queen — it looks free. But 1.dxe5?? opens the d-file: 1…Qxd1+ 2.Rxd1 Rxd1# (White's king has no luft). After counting, ALWAYS ask: what does my capture uncover? (The winner here is 1.Be4+!, a discovered check that wins the queen.)", fen = "r2r2k1/pb3p1p/1p2pnBB/3qb3/3P4/6R1/PP3PPP/R2Q2K1 w - - 0 1", overlay = CardOverlay.ARROWS, arrows = listOf("~d4e5", "~d5d1", "~d8d1", "g6e4"), rings = listOf("e5", "g1")),
                     ),
                     drill = DrillKind.HANGING,
                 ),

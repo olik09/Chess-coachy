@@ -33,7 +33,7 @@ object Explain {
         )
         val txt = "The ${p.kind.label} on ${Sq.name(sq)} is attacked ${att.size}× (${att.joinToString { pieceName(pos, it) }.ifEmpty { "nothing" }}) " +
             "and defended ${def.size}× (${def.joinToString { pieceName(pos, it) }.ifEmpty { "nothing" }}). " +
-            if (see > 0) "Capturing it wins about ${see / 100} point(s)." else "It can't be won by capturing right now."
+            if (see > 0) "Counting only the trades on ${Sq.name(sq)}: +${see / 100}." else "The trades on ${Sq.name(sq)} don't win anything."
         return ov to txt
     }
 
@@ -70,7 +70,7 @@ object CardBoards {
                 BoardOverlay(marks = l.map { SquareMark(it.square, Coach.Loose, MarkStyle.RING) })
             }
             CardOverlay.EN_PRISE -> {
-                caption = if (report.enPrise.isEmpty()) "Nothing can be won right now." else "Can be won: " + report.enPrise.joinToString { "${it.piece.color.label} ${it.piece.label} (+${it.gain / 100})" }
+                caption = if (report.enPrise.isEmpty()) "Nothing can be won right now." else "En prise (counting the trades on its square): " + report.enPrise.joinToString { "${it.piece.color.label} ${it.piece.label} (+${it.gain / 100})" }
                 BoardOverlay(marks = report.enPrise.map { SquareMark(it.piece.square, Coach.Bad, MarkStyle.RING) })
             }
             CardOverlay.CHECKS -> {
@@ -79,7 +79,7 @@ object CardBoards {
             }
             CardOverlay.CAPTURES -> {
                 val good = report.captures.filter { it.see > 0 }
-                caption = if (good.isEmpty()) "No winning captures." else "Winning captures: " + good.joinToString { "${it.san} (+${it.see / 100})" }
+                caption = if (good.isEmpty()) "No winning captures." else "Captures that win on the square: " + good.joinToString { "${it.san} (+${it.see / 100})" }
                 BoardOverlay(arrows = good.map { Arrow(it.mv.from, it.mv.to, Coach.Forcing) })
             }
             CardOverlay.PINS -> {

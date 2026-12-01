@@ -472,7 +472,7 @@ object BoardAnalyzer {
         if (r.inCheck) critical += "You are in check"
         if (r.mateInOne.isNotEmpty()) critical += "Mate in one is on the board"
         r.enPrise.filter { it.gain >= 200 }.forEach {
-            critical += if (it.piece.color == side) "Your ${it.piece.label} is hanging" else "Their ${it.piece.label} can be won"
+            critical += if (it.piece.color == side) "Your ${it.piece.label} is attacked and under-defended" else "Their ${it.piece.label} is en prise"
         }
         if (r.threats.any { it.note.contains("fork") }) critical += "A fork / double attack is available"
         r.kingSafety.values.filter { it.danger >= 60 }.forEach { critical += "${it.color.label} king is under fire" }

@@ -45,12 +45,22 @@ class CurriculumTest {
         }
     }
 
+    /** Regression: a user found dxe5?? marked "correct" (it allows Qxd1+ Rxd1 Rxd1#). */
+    @Test fun poisonedCaptureIsDetected() = runBlocking {
+        assumeTrue(File(System.getenv("STOCKFISH_BIN") ?: "").exists())
+        val fen = "r2r2k1/pb3p1p/1p2pnBB/3qb3/3P4/6R1/PP3PPP/R2Q2K1 w - - 0 1"
+        val best = generator.best(fen)
+        assertThat(best.bestMove).isEqualTo("g6e4")
+        val verdict = generator.judgeCapture(fen, com.chesscoachy.chess.Mv.fromUci("d4e5"), best.best!!.score)
+        assertThat(verdict).isEqualTo(DrillGenerator.CaptureVerdict.POISONED)
+    }
+
     @Test fun everyDrillGeneratesAnswerableQuestions() = runBlocking {
         val needsEngine = setOf(DrillKind.THREAT, DrillKind.BLUNDER_CHECK)
         val hasEngine = File(System.getenv("STOCKFISH_BIN") ?: "").exists()
         for (kind in DrillKind.entries) {
             if (kind in needsEngine && !hasEngine) continue
-            repeat(3) {
+            repeat(if (kind in setOf(DrillKind.HANGING, DrillKind.WINNING_CAPTURE, DrillKind.BLUNDER_CHECK)) 8 else 3) {
                 val q = generator.next(kind, 1000)
                 val answerable = when (q.type) {
                     QType.TAP_ALL, QType.TAP_ONE -> q.squares.isNotEmpty()

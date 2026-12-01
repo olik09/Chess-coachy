@@ -56,7 +56,7 @@ object ThoughtProcessCoach {
                 }
             }
             report.enPriseOf(me).forEach {
-                f += "Your ${it.piece.label} can be won (${it.gain / 100} pawn${if (it.gain >= 200) "s" else ""})."
+                f += "Your ${it.piece.label} is en prise (trades on its square lose ${it.gain / 100} pawn${if (it.gain >= 200) "s" else ""})."
                 h += Highlight(HighlightKind.THREAT, square = it.piece.square)
             }
             steps += RadarStep(RadarKey.REPLY, f, h)
@@ -97,7 +97,7 @@ object ThoughtProcessCoach {
             val goodCaptures = report.captures.filter { it.see > 0 }
             val forks = report.threats.filter { it.note.contains("fork") }
             if (report.checks.isNotEmpty()) f += "Checks: ${report.checks.take(4).joinToString { it.san }}${if (report.checks.size > 4) "…" else ""}."
-            if (goodCaptures.isNotEmpty()) f += "Winning captures: ${goodCaptures.take(3).joinToString { "${it.san} (+${it.see / 100})" }}."
+            if (goodCaptures.isNotEmpty()) f += "Captures that win on the square: ${goodCaptures.take(3).joinToString { "${it.san} (+${it.see / 100})" }} — before taking, Recheck what each capture uncovers."
             if (forks.isNotEmpty()) f += "Double attacks: ${forks.take(3).joinToString { it.san }}."
             else if (report.threats.isNotEmpty()) f += "Threat-making moves: ${report.threats.take(3).joinToString { it.san }}."
             (report.checks.take(3) + goodCaptures.take(3) + forks.take(2)).distinctBy { it.mv }.forEach {
@@ -139,7 +139,7 @@ object ThoughtProcessCoach {
         val headline = when {
             report.mateInOne.isNotEmpty() -> "Mate on the board — look at checks first."
             threat?.isReal == true -> "Their threat comes first: ${threat.san}."
-            report.enPriseOf(them).any { it.gain >= 200 } -> "Free material: their ${report.enPriseOf(them).first().piece.label} is loose."
+            report.enPriseOf(them).any { it.gain >= 200 } -> "Their ${report.enPriseOf(them).first().piece.label} looks free — count, then Recheck what taking it uncovers."
             temp.first == Temperature.CALM -> "Calm position: improve your worst piece and save time."
             else -> "${temp.first.label}: ${temp.second.firstOrNull() ?: ""}"
         }
