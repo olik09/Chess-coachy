@@ -83,6 +83,7 @@ data class RunState(
 class WoodpeckerRunViewModel @Inject constructor(
     private val content: ContentRepository,
     private val repo: TrainingRepository,
+    private val scheduler: com.chesscoachy.engine.EngineScheduler,
 ) : ViewModel() {
     private val _s = MutableStateFlow(RunState())
     val state: StateFlow<RunState> = _s
@@ -141,8 +142,18 @@ class WoodpeckerRunViewModel @Inject constructor(
                 }
             }
             is PuzzleSession.Outcome.Wrong -> {
-                failed = true
-                _s.update { it.copy(feedback = "✗ Missed. Play the arrow to finish the pattern.", status = false, hint = o.expected) }
+                val fen = ses.fen
+                viewModelScope.launch {
+                    _s.update { it.copy(interactive = false) }
+                    if (!failed && com.chesscoachy.engine.EngineChecks.alsoWins(scheduler, fen, mv, o.expected)) {
+                        _s.update { it.copy(fen = Rules.play(fen, mv) ?: fen, lastMove = mv) }
+                        finish()
+                        _s.update { it.copy(feedback = "✓ Also wins (engine-checked)! The pattern line was ${Rules.san(fen, o.expected)} — replay it with ◀ ▶.") }
+                    } else {
+                        failed = true
+                        _s.update { it.copy(feedback = "✗ Missed. Play the arrow to finish the pattern.", status = false, hint = o.expected, interactive = true) }
+                    }
+                }
             }
             PuzzleSession.Outcome.Illegal -> Unit
         }

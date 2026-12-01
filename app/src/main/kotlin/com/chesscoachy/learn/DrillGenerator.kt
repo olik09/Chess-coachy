@@ -61,10 +61,13 @@ class DrillGenerator @Inject constructor(
     private var allPuzzles: List<Puzzle> = emptyList()
     /** Quiet-ish positions from real opening lines (prefixes of book lines and structures). */
     private var openingFens: List<String> = emptyList()
+    /** Engine-verified quiet middlegames: the only source for plan questions. */
+    private var quietFens: List<String> = emptyList()
 
     private suspend fun load() {
         if (positions.isNotEmpty()) return
         positions = content.scanPositions() + content.funnelPositions()
+        quietFens = runCatching { content.quietPositions().map { it.fen } }.getOrDefault(emptyList())
         allPuzzles = content.dailyPool() + content.woodpeckerSets().flatMap { it.puzzles } + content.funnelPositions() + content.scanPositions()
         val lines = com.chesscoachy.engine.OpeningBook.allLines + content.structures().flatMap { l -> l.positions.map { it.moves } }
         openingFens = lines.flatMap { line ->
@@ -78,8 +81,10 @@ class DrillGenerator @Inject constructor(
         repeat(60) {
             runCatching { make(kind, rating) }.getOrNull()?.let { return@withContext it }
         }
-        // Fallback that always exists: a temperature question.
-        make(DrillKind.TEMPERATURE, rating)!!
+        // Fallback that always exists: a board-vision question.
+        var q: DrillQ? = null
+        while (q == null) q = runCatching { make(DrillKind.VISION, rating) }.getOrNull()
+        q
     }
 
     private fun pickPosition(): Puzzle = positions.random()
@@ -144,11 +149,13 @@ class DrillGenerator @Inject constructor(
 
     private suspend fun make(kind: DrillKind, rating: Int): DrillQ? {
         val p = pickPosition()
-        val fen = p.startFen
+        // Plan questions only make sense when there is no tactic: use quiet positions for them.
+        val planKind = kind in setOf(DrillKind.WORST_PIECE, DrillKind.PAWN_BREAK, DrillKind.GOLDEN)
+        val fen = if (planKind) (quietFens.randomOrNull() ?: return null) else p.startFen
         val me = Rules.sideToMove(fen)
         val them = me.opposite
         val pos = Pos.fromFen(fen)
-        val last = p.setupMove
+        val last = if (planKind) null else p.setupMove
         return when (kind) {
             DrillKind.VISION -> {
                 val candidates = pos.pieces(me).filter { pos[it]!!.kind in setOf(PKind.KNIGHT, PKind.BISHOP, PKind.ROOK, PKind.QUEEN) }
@@ -362,13 +369,18 @@ class DrillGenerator @Inject constructor(
                 val mine = r.activity.filter { it.piece.color == me }.sortedBy { it.score }
                 if (mine.size < 3) return null
                 val ans = mine.take(2)
+                val top3 = runCatching { scheduler.analyze(fen, depth = 12, multiPv = 3) }.getOrNull()
+                val topMoves = top3?.lines?.mapNotNull { it.move?.let(Mv::fromUci) }.orEmpty()
+                val improving = topMoves.firstOrNull { m -> ans.any { it.piece.square == m.from } }
+                val engineNote = if (topMoves.isEmpty()) "" else " Engine's top moves: " + topMoves.joinToString { Rules.san(fen, it) } +
+                    (improving?.let { " — ${Rules.san(fen, it)} improves exactly that piece." } ?: ".")
                 DrillQ(
                     QType.TAP_ONE, fen, me, last,
                     "Tap your WORST-placed piece (knights, bishops, rooks, queen).",
                     "Count each piece's safe squares. Typical culprits: knight on the rim, bishop blocked by its own pawns, undeveloped piece, rook behind its own pawn.",
                     listOf(Hint("It has only ${ans.first().mobility} safe square(s).")),
                     "Least active: " + mine.take(3).joinToString { "${it.piece.label} (${it.mobility} safe squares${if (it.reasons.isNotEmpty()) ", " + it.reasons.joinToString() else ""})" } +
-                        ". In a calm position, improving it is your plan.",
+                        ". This position is quiet (engine-checked), so improving it is a good plan." + engineNote,
                     BoardOverlay(marks = ans.map { SquareMark(it.piece.square, Coach.Worst, MarkStyle.CORNER) }),
                     Blindspot.PASSIVE_PLAN, squares = ans.map { it.piece.square }.toSet(),
                 )
@@ -377,14 +389,21 @@ class DrillGenerator @Inject constructor(
                 val r = BoardAnalyzer.analyze(fen)
                 val br = r.pawnBreaks.getValue(me)
                 if (br.isEmpty()) return null
+                val bestScore = runCatching { best(fen).best?.score }.getOrNull() ?: return null
+                val judged = br.take(4).map { it to (scoreOf(fen, it.mv) ?: -9999) }
+                val good = judged.filter { bestScore - it.second <= 80 }.map { it.first }
+                val bad = judged.filter { bestScore - it.second > 150 }
+                if (good.isEmpty()) return null
                 DrillQ(
                     QType.TAP_ONE, fen, me, last,
-                    "Tap a pawn that can make a PAWN BREAK (a push that hits an enemy pawn).",
-                    "Look at your pawns that face enemy pawns. Which one can step forward to touch an enemy pawn diagonally?",
-                    listOf(Hint("There ${if (br.size == 1) "is 1 break" else "are ${br.size} breaks"}. Look near the ${Sq.fileName(Sq.file(br.first().mv.from))}-file.")),
-                    br.joinToString("\n") { "${it.label}: ${it.note}" } + "\nBreaks open lines for your rooks and bishops.",
-                    BoardOverlay(arrows = br.map { Arrow(it.mv.from, it.mv.to, Coach.Break) }),
-                    Blindspot.PASSIVE_PLAN, squares = br.map { it.mv.from }.toSet(),
+                    "Tap a pawn that can make a GOOD pawn break (a push that hits an enemy pawn and doesn't lose material).",
+                    "Look at your pawns facing enemy pawns. Which one can step forward to touch an enemy pawn? Then Recheck: is the push safe?",
+                    listOf(Hint("There ${if (good.size == 1) "is 1 good break" else "are ${good.size} good breaks"}. Look near the ${Sq.fileName(Sq.file(good.first().mv.from))}-file.")),
+                    good.joinToString("\n") { "${it.label}: ${it.note} — engine-approved." } +
+                        (if (bad.isNotEmpty()) "\nAvoid: " + bad.joinToString { "${it.first.label} (loses ${(bestScore - it.second) / 100.0} pawns to tactics)" } + "." else "") +
+                        "\nBreaks open lines for your rooks and bishops.",
+                    BoardOverlay(arrows = good.map { Arrow(it.mv.from, it.mv.to, Coach.Break) } + bad.map { Arrow(it.first.mv.from, it.first.mv.to, Coach.Bad, dashed = true) }),
+                    Blindspot.PASSIVE_PLAN, squares = good.map { it.mv.from }.toSet(),
                 )
             }
             DrillKind.GOLDEN -> {
@@ -402,24 +421,32 @@ class DrillGenerator @Inject constructor(
                 )
             }
             DrillKind.TEMPERATURE -> {
-                // Balance the answers: choose the target temperature first, then find a matching position.
+                // Pick the answer first (balanced), then find a position whose ENGINE-checked
+                // temperature matches: Stockfish's MultiPV gap and a null-move threat probe decide.
                 val want = Temperature.entries.random()
-                val candidates = (openingFens.shuffled().take(30) + positions.shuffled().take(10).map { it.startFen })
-                val (tf, r) = candidates.asSequence().map { it to BoardAnalyzer.analyze(it) }.firstOrNull { it.second.temperature == want }
-                    ?: (fen to BoardAnalyzer.analyze(fen))
-                val fromOpening = tf != fen
-                @Suppress("NAME_SHADOWING") val me = Rules.sideToMove(tf)
-                @Suppress("NAME_SHADOWING") val last = if (fromOpening) null else last
-                @Suppress("NAME_SHADOWING") val fen = tf
-                DrillQ(
-                    QType.CHOICE, fen, me, last,
-                    "Thermometer: how much thinking does this position deserve for ${me.label}?",
-                    "CALM = nothing touches, no threats. TENSE = pieces in contact, pins, checks available. CRITICAL = something hangs, a king is under fire, or a tactic exists.",
-                    listOf(Hint("Run A and D: is anything loose or en prise? Any checks? Any pins?")),
-                    "${r.temperature.label.uppercase()}: " + r.temperatureReasons.joinToString("; ") + ". " + r.temperature.budgetHint,
-                    BoardOverlay(marks = r.enPrise.map { SquareMark(it.piece.square, Coach.Bad, MarkStyle.RING) }, arrows = r.checks.map { Arrow(it.mv.from, it.mv.to, Coach.Forcing) }),
-                    Blindspot.TIME_SINK, options = Temperature.entries.map { it.label }, correct = r.temperature.ordinal,
-                )
+                val pool = if (want == Temperature.CRITICAL) positions.shuffled().take(6).map { it.startFen to it.setupMove }
+                    else (quietFens.shuffled().take(5) + openingFens.shuffled().take(3)).map { it to null }
+                for ((tf, tl) in pool) {
+                    val rep = BoardAnalyzer.analyze(tf)
+                    if (want != Temperature.CRITICAL && rep.temperature == Temperature.CRITICAL) continue
+                    val a = runCatching { scheduler.analyze(tf, depth = 12, multiPv = 2) }.getOrNull() ?: continue
+                    val th = runCatching { threatProbe.probe(tf, depth = 10) }.getOrNull()
+                    val (temp, reasons) = com.chesscoachy.coach.ThoughtProcessCoach.refineTemperature(rep, a, th)
+                    if (temp != want) continue
+                    val side = Rules.sideToMove(tf)
+                    return DrillQ(
+                        QType.CHOICE, tf, side, tl,
+                        "Thermometer: how much thinking does this position deserve for ${side.label}?",
+                        "CALM = nothing touches, no threats. TENSE = pieces in contact, pins, checks — but several moves are fine. CRITICAL = one move matters much more than the others: a tactic, a big threat, or an only-move.",
+                        listOf(Hint("Run R and D: is there a real threat against you? Is there a forcing move that wins?")),
+                        "${temp.label.uppercase()}: " + reasons.joinToString("; ") + ". " + temp.budgetHint +
+                            " (Engine: best ${a.best?.move?.let { Rules.san(tf, Mv.fromUci(it)) } ?: "?"}, next best ${a.onlyMoveGap / 100.0} pawns worse.)",
+                        BoardOverlay(arrows = listOfNotNull(th?.takeIf { it.isReal }?.let { Arrow(it.move.from, it.move.to, Coach.Threat, dashed = true) },
+                            a.best?.move?.let { Mv.fromUci(it) }?.let { Arrow(it.from, it.to, Coach.Good) })),
+                        Blindspot.TIME_SINK, options = Temperature.entries.map { it.label }, correct = temp.ordinal,
+                    )
+                }
+                null
             }
         }
     }

@@ -59,6 +59,7 @@ class LessonViewModel @Inject constructor(
     private val learnRepo: LearnRepository,
     private val repo: TrainingRepository,
     private val settings: SettingsRepository,
+    private val scheduler: com.chesscoachy.engine.EngineScheduler,
 ) : ViewModel() {
     private val _s = MutableStateFlow(LessonUi())
     val state: StateFlow<LessonUi> = _s
@@ -160,7 +161,14 @@ class LessonViewModel @Inject constructor(
                             _s.update { it.copy(boardFen = ses.fen, boardLast = ses.lastMove, feedback = "✓ Correct — they replied. Keep going!") }
                         }
                     }
-                    is PuzzleSession.Outcome.Wrong -> finish(false, "✗ ${com.chesscoachy.chess.Rules.san(ses.fen, mv)} isn't the solution.")
+                    is PuzzleSession.Outcome.Wrong -> viewModelScope.launch {
+                        val fen = ses.fen
+                        _s.update { it.copy(feedback = "Checking your move with the engine…") }
+                        if (com.chesscoachy.engine.EngineChecks.alsoWins(scheduler, fen, mv, o.expected)) {
+                            _s.update { it.copy(boardFen = com.chesscoachy.chess.Rules.play(fen, mv) ?: fen, boardLast = mv) }
+                            finish(true, "✓ Also wins! The puzzle line was ${com.chesscoachy.chess.Rules.san(fen, o.expected)}, but the engine confirms your ${com.chesscoachy.chess.Rules.san(fen, mv)} is just as strong.")
+                        } else finish(false, "✗ ${com.chesscoachy.chess.Rules.san(fen, mv)} isn't the solution.")
+                    }
                     PuzzleSession.Outcome.Illegal -> Unit
                 }
             }

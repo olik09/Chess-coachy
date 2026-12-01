@@ -199,8 +199,10 @@ class ScanViewModel @Inject constructor(
         )
 
         val pool = mutableListOf<ScanQuestion>()
+        // Plan questions (worst piece, pawn break) only when no tactic dominates the position.
+        val quiet = temp != Temperature.CRITICAL
         val myActivity = r.activity.filter { it.piece.color == me }.sortedBy { it.score }
-        if (myActivity.size >= 3) pool += ScanQuestion.SquareQ(
+        if (quiet && myActivity.size >= 3) pool += ScanQuestion.SquareQ(
             "A · Tap your worst-placed piece.", myActivity.take(2).map { it.piece.square }.toSet(), Blindspot.PASSIVE_PLAN,
             Teach(
                 "Count each piece's safe squares. Usual suspects: knight on the edge, bishop blocked by its own pawns, undeveloped piece, rook behind its own pawn.",
@@ -210,7 +212,7 @@ class ScanViewModel @Inject constructor(
             ),
         )
         val breaks = r.pawnBreaks.getValue(me)
-        if (breaks.isNotEmpty()) pool += ScanQuestion.SquareQ(
+        if (quiet && breaks.isNotEmpty()) pool += ScanQuestion.SquareQ(
             "A · Tap a pawn that can make a pawn break.", breaks.map { it.mv.from }.toSet(), Blindspot.PASSIVE_PLAN,
             Teach(
                 "A pawn break is a pawn push that touches an enemy pawn to open lines. Look at your pawns facing theirs.",

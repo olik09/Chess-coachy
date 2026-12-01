@@ -135,7 +135,7 @@ object ThoughtProcessCoach {
             emptyList(),
         )
 
-        val temp = refineTemperature(report, analysis)
+        val temp = refineTemperature(report, analysis, threat)
         val headline = when {
             report.mateInOne.isNotEmpty() -> "Mate on the board — look at checks first."
             threat?.isReal == true -> "Their threat comes first: ${threat.san}."
@@ -146,14 +146,24 @@ object ThoughtProcessCoach {
         return RadarScan(steps, temp.first, temp.second, headline)
     }
 
-    /** Engine-aware temperature: an "only move" (big MultiPV gap) is always critical. */
-    fun refineTemperature(report: PositionReport, analysis: Analysis?): Pair<Temperature, List<String>> {
-        if (analysis == null || analysis.lines.size < 2) return report.temperature to report.temperatureReasons
-        val gap = analysis.onlyMoveGap
+    /**
+     * Engine-aware temperature. The static analyzer is a first guess; the engine decides:
+     *  - one move clearly better than the rest (gap ≥ 1.5), a mate, or a big threat → CRITICAL
+     *  - several moves about equally good (gap ≤ 0.5) → at most TENSE, even if something "hangs"
+     */
+    fun refineTemperature(report: PositionReport, analysis: Analysis?, threat: Threat? = null): Pair<Temperature, List<String>> {
+        if (report.inCheck || report.mateInOne.isNotEmpty()) return Temperature.CRITICAL to report.temperatureReasons
+        val reasons = mutableListOf<String>()
+        val gap = analysis?.takeIf { it.lines.size >= 2 }?.onlyMoveGap
+        val mate = analysis?.best?.mate?.let { it > 0 } == true
+        val bigThreat = threat != null && (threat.mateIn?.let { it > 0 } == true || threat.gain >= 250)
+        if (mate) reasons += "There is a forced mate"
+        if (gap != null && gap >= 150) reasons += "Only one move keeps the balance (the next best is ${gap / 100.0} pawns worse)"
+        if (bigThreat) reasons += "They threaten ${threat!!.san} (${threat.severity.lowercase()})"
         return when {
-            gap >= 150 -> Temperature.CRITICAL to (listOf("Only one move keeps the balance (gap ${gap / 100.0} pawns)") + report.temperatureReasons)
-            gap <= 30 && report.temperature == Temperature.CRITICAL && report.mateInOne.isEmpty() && !report.inCheck ->
-                Temperature.TENSE to (listOf("Several moves are equally good") + report.temperatureReasons)
+            reasons.isNotEmpty() -> Temperature.CRITICAL to (reasons + report.temperatureReasons)
+            gap != null && gap <= 50 && report.temperature == Temperature.CRITICAL ->
+                Temperature.TENSE to (listOf("Several moves are about equally good (engine)") + report.temperatureReasons.filter { !it.contains("fork") })
             else -> report.temperature to report.temperatureReasons
         }
     }

@@ -58,6 +58,17 @@ class ContentTest {
         }
     }
 
+    @Test fun quietPositionsAreLegalAndQuiet() {
+        val quiet: List<com.chesscoachy.data.content.QuietPosition> = json.decodeFromString(File(dir, "quiet_positions.json").readText())
+        assertThat(quiet.size).isAtLeast(300)
+        quiet.forEach { q ->
+            assertWithMessage(q.fen).that(Rules.legalMoves(q.fen)).isNotEmpty()
+            assertWithMessage(q.fen).that(Rules.isCheck(q.fen)).isFalse()
+            assertWithMessage(q.fen).that(q.gap).isAtMost(60)
+            assertWithMessage(q.fen).that(kotlin.math.abs(q.eval)).isAtMost(150)
+        }
+    }
+
     @Test fun puzzlesParse() {
         val sets: List<WoodpeckerSet> = json.decodeFromString(File(dir, "woodpecker.json").readText())
         assertThat(sets).hasSize(4)

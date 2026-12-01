@@ -78,3 +78,7 @@ data class Trap(
     val idea: String,
     val principle: String,
 )
+
+/** Engine-verified quiet middlegame position (no single forced move, balanced eval). */
+@Serializable
+data class QuietPosition(val fen: String, val eval: Int, val gap: Int)

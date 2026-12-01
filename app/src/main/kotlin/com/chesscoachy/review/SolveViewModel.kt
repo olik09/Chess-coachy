@@ -143,17 +143,18 @@ class SolveViewModel @Inject constructor(
                 }
             }
             is PuzzleSession.Outcome.Wrong -> {
-                if (item.flexible && ses.index == 0 && !failed) {
+                if (!failed) {
+                    val fen = ses.fen
                     viewModelScope.launch {
                         _s.update { it.copy(busy = true, interactive = false) }
-                        val ok = runCatching {
-                            val best = scheduler.analyze(item.fen, depth = 12).best?.score ?: 0
-                            val mine = scheduler.run { it.analyze(item.fen, depth = 12, searchMoves = listOf(mv.uci)) }.best?.score ?: -9999
+                        val ok = if (item.flexible && ses.index == 0) runCatching {
+                            val best = scheduler.analyze(fen, depth = 12).best?.score ?: 0
+                            val mine = scheduler.run { it.analyze(fen, depth = 12, searchMoves = listOf(mv.uci)) }.best?.score ?: -9999
                             best - mine <= 40
-                        }.getOrDefault(false)
+                        }.getOrDefault(false) else com.chesscoachy.engine.EngineChecks.alsoWins(scheduler, fen, mv, o.expected)
                         _s.update { it.copy(busy = false) }
                         if (ok) {
-                            _s.update { it.copy(fen = Rules.play(item.fen, mv) ?: it.fen, lastMove = mv) }
+                            _s.update { it.copy(fen = Rules.play(fen, mv) ?: it.fen, lastMove = mv) }
                             finish(altAccepted = true)
                         } else wrong(o.expected)
                     }

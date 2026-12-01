@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Independent audit of generated drill questions with python-chess + Stockfish.
+   usage: audit_drills.py drills.jsonl /path/to/stockfish > report.txt"""
+import json, sys, collections, chess, chess.engine
+
+items = [json.loads(l) for l in open(sys.argv[1])]
+eng = chess.engine.SimpleEngine.popen_uci(sys.argv[2])
+eng.configure({"Threads": 4, "Hash": 256})
+D = int(sys.argv[3]) if len(sys.argv) > 3 else 16
+MATE = 10000
+
+def sc(info, pov):  # centipawns from pov
+    return info["score"].pov(pov).score(mate_score=MATE)
+
+def top(b, n=3):
+    return eng.analyse(b, chess.engine.Limit(depth=D), multipv=n)
+
+def move_score(b, m):
+    return sc(eng.analyse(b, chess.engine.Limit(depth=D), root_moves=[m]), b.turn)
+
+def S(sq): return chess.parse_square(sq)
+HOME = {chess.ROOK: {0, 7}, chess.KNIGHT: {1, 6}, chess.BISHOP: {2, 5}, chess.QUEEN: {3}}
+
+stats = collections.defaultdict(lambda: [0, 0])  # kind -> [checked, bad]
+notes = collections.defaultdict(list)
+
+def bad(kind, msg, it):
+    stats[kind][1] += 1
+    notes[kind].append(f"{msg} | {it['fen']} | {it.get('prompt','')[:90]}")
+
+for it in items:
+    k = it["kind"]
+    if k == "CARD": continue
+    b = chess.Board(it["fen"]); me = b.turn
+    stats[k][0] += 1
+    try:
+        if k == "VISION":
+            tg = {S(s) for s in it["squares"]}
+            if not any(set(b.attacks(sq)) == tg for sq, p in b.piece_map().items() if p.color == me):
+                bad(k, "no piece attacks exactly that set", it)
+        elif k == "COUNT":
+            import re
+            m = re.search(r"on ([a-h][1-8]) is attacked (\d+)× .* defended (\d+)×", it["explanation"])
+            sq = S(m.group(1)); p = b.piece_at(sq)
+            a = len(b.attackers(not p.color, sq)); d = len(b.attackers(p.color, sq))
+            if (a, d) != (int(m.group(2)), int(m.group(3))): bad(k, f"counts app={m.group(2)}/{m.group(3)} real={a}/{d}", it)
+            ans = it["options"][it["correct"]]
+            want = a if "ATTACKED" in it["prompt"] else d
+            exp = str(want) if want < 3 or ans != "3+" else "3+"
+            if "ATTACKED" in it["prompt"]: exp = {1: "1", 2: "2"}.get(want, "3+")
+            else: exp = {0: "0", 1: "1", 2: "2"}.get(want, "3+")
+            if ans != exp: bad(k, f"answer {ans} expected {exp}", it)
+        elif k == "LOOSE":
+            got = {S(s) for s in it["squares"]}
+            for sq in got:
+                p = b.piece_at(sq)
+                if b.attackers(p.color, sq): bad(k, f"{chess.square_name(sq)} is defended", it)
+            for sq, p in b.piece_map().items():
+                if p.piece_type in (chess.PAWN, chess.KING) or sq in got: continue
+                if b.attackers(p.color, sq): continue
+                home = chess.square_rank(sq) == (0 if p.color else 7) and chess.square_file(sq) in HOME.get(p.piece_type, set())
+                if home and not b.attackers(not p.color, sq): continue
+                bad(k, f"missed loose {chess.square_name(sq)}", it)
+        elif k == "CHECKS":
+            real = {m.uci() for m in b.legal_moves if b.gives_check(m)}
+            if real != set(it["moves"]): bad(k, f"checks app={sorted(it['moves'])} real={sorted(real)}", it)
+        elif k in ("HANGING", "WINNING_CAPTURE", "BLUNDER_CHECK"):
+            best = sc(top(b, 1)[0], me)
+            if it["type"] == "CHOICE" and "LOOKS free" in it["prompt"]:
+                san = it["prompt"].split("Should you play ")[1].rstrip("?")
+                s = move_score(b, b.parse_san(san))
+                if not (s <= 0 and best - s >= 200): bad(k, f"poisoned? {san}: {s} vs best {best}", it)
+            elif k == "HANGING":
+                sq = S(it["squares"][0])
+                caps = [m for m in b.legal_moves if m.to_square == sq]
+                s = max(move_score(b, m) for m in caps)
+                if not (s >= 120 and best - s <= 100): bad(k, f"capture on {it['squares'][0]} scores {s} vs best {best}", it)
+            elif k == "WINNING_CAPTURE":
+                for u in it["moves"]:
+                    s = move_score(b, chess.Move.from_uci(u))
+                    if not (s >= 120 and best - s <= 100): bad(k, f"{u} scores {s} vs best {best}", it)
+            else:
+                san = it["prompt"].split("suggests ")[1].split(" (")[0]
+                s = move_score(b, b.parse_san(san))
+                safe = it["correct"] == 0
+                if safe and best - s > 80: bad(k, f"'safe' {san} loses {best - s}", it)
+                if not safe and best - s < 150: bad(k, f"'blunder' {san} loses only {best - s}", it)
+        elif k == "THREAT":
+            nb = b.copy(); nb.push(chess.Move.null())
+            real = sc(top(b, 1)[0], me)
+            lines = top(nb, 3)
+            ok = False
+            for li in lines:
+                m = li["pv"][0]; gain = sc(li, not me) - (-real)
+                if gain >= 120 and (chess.square_name(m.from_square) in it["squares"] or chess.square_name(m.to_square) in it["squares"]): ok = True
+            if not ok: bad(k, f"threat squares {it['squares']} not confirmed", it)
+        elif k in ("MATE_IN_1", "FORK", "PIN_SKEWER", "DISCOVERED", "MATE_PATTERNS"):
+            sol = [chess.Move.from_uci(u) for u in it["solution"]]
+            pb = b.copy()
+            for i, m in enumerate(sol):
+                if i % 2 == 0:
+                    ls = top(pb, 2)
+                    s_sol = move_score(pb, m)
+                    best = sc(ls[0], pb.turn)
+                    if best - s_sol > 50 and not (s_sol >= MATE - 100): bad(k, f"ply {i}: solution {pb.san(m)} {s_sol} vs best {best} ({pb.san(ls[0]['pv'][0])})", it)
+                    alts = [li for li in ls if li["pv"][0] != m and sc(li, pb.turn) >= min(s_sol - 60, 400) and sc(li, pb.turn) >= 200]
+                    if alts: notes[k + "_ALT"].append(f"ply {i}: also good {pb.san(alts[0]['pv'][0])} ({sc(alts[0], pb.turn)}) vs {pb.san(m)} ({s_sol}) | {it['fen']}")
+                pb.push(m)
+        elif k in ("WORST_PIECE", "PAWN_BREAK", "GOLDEN", "TEMPERATURE"):
+            ls = top(b, 2)
+            s1 = sc(ls[0], me); s2 = sc(ls[1], me) if len(ls) > 1 else s1
+            gap = s1 - s2
+            tactical = gap >= 150 or abs(s1) >= 400
+            if k == "TEMPERATURE":
+                ans = it["options"][it["correct"]]
+                if ans == "Calm" and gap >= 150: bad(k, f"Calm but only-move gap {gap}", it)
+                if ans == "Critical" and gap < 40 and abs(s1) < 200: bad(k, f"Critical but gap {gap}, eval {s1}", it)
+                notes["TEMP_DIST"].append(ans)
+            else:
+                if k == "GOLDEN":
+                    for sq in it["squares"]:
+                        q = S(sq); f, r = chess.square_file(q), chess.square_rank(q)
+                        rel = r if me else 7 - r
+                        own_pawn_guard = any(b.piece_at(a) == chess.Piece(chess.PAWN, me) for a in b.attackers(me, q))
+                        enemy_can = any(
+                            b.piece_at(s2) == chess.Piece(chess.PAWN, not me) and abs(chess.square_file(s2) - f) == 1
+                            and ((chess.square_rank(s2) > r) if me else (chess.square_rank(s2) < r))
+                            for s2 in chess.SQUARES)
+                        if not (3 <= rel <= 5 and own_pawn_guard and not enemy_can): bad(k + "_GEOMETRY", f"{sq} isn't a golden square", it)
+                if tactical: bad(k, f"plan question in a tactical position (gap {gap}, eval {s1}; best {b.san(ls[0]['pv'][0])})", it)
+                if k == "PAWN_BREAK":
+                    for sq in it["squares"]:
+                        pushes = [m for m in b.legal_moves if m.from_square == S(sq) and b.piece_at(S(sq)).piece_type == chess.PAWN]
+                        best_push = max(move_score(b, m) for m in pushes) if pushes else -MATE
+                        if s1 - best_push > 150: bad(k + "_LOSES", f"break from {sq} loses {s1 - best_push}", it)
+    except Exception as e:
+        bad(k, f"audit error {e}", it)
+
+print("=== DRILL AUDIT (depth %d) ===" % D)
+for k, (n, nb) in sorted(stats.items()):
+    print(f"{k:16} checked {n:3}  problems {nb:3}  ({100*nb//max(n,1)}%)")
+for k, ns in notes.items():
+    if k == "TEMP_DIST":
+        print("Temperature answer distribution:", collections.Counter(ns)); continue
+    print(f"\n--- {k} ({len(ns)})")
+    for n in ns[:8]: print("  ", n)
+
+print("\n=== LESSON CARDS ===")
+for it in items:
+    if it["kind"] != "CARD": continue
+    b = chess.Board(it["fen"])
+    if b.is_game_over(): print(f"[{it['lesson']}] {it['title']}: game over"); continue
+    ls = top(b, 3)
+    print(f"[{it['lesson']}] {it['title']} — {'W' if b.turn else 'B'} to move: " + ", ".join(f"{b.san(l['pv'][0])} {l['score'].pov(b.turn)}" for l in ls) + (f" | arrows {it['arrows']}" if it['arrows'] else ""))
+eng.quit()

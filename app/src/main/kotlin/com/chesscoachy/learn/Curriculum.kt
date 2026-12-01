@@ -73,7 +73,7 @@ object Curriculum {
                     listOf(
                         TeachCard("The counting rule", "For any piece, count how many enemy pieces ATTACK it and how many of its own pieces DEFEND it. Red arrows = attackers, green arrows = defenders.", fen = "4k3/8/4p3/3n4/2B5/4N3/8/4K3 w - - 0 1", overlay = CardOverlay.ATTACKERS_DEFENDERS, focus = "d5"),
                         TeachCard("More attackers = it falls", "The knight on d5 is attacked twice (bishop + knight) and defended once (pawn). White takes, Black recaptures, White takes again and wins material. More attackers than defenders usually means the piece can be won.", fen = "4k3/8/4p3/3n4/2B5/4N3/8/4K3 w - - 0 1", overlay = CardOverlay.ATTACKERS_DEFENDERS, focus = "d5"),
-                        TeachCard("But value matters too", "This knight is attacked once and defended once — 'equal', yet it's lost: the attacker is a 1-point pawn, the victim a 3-point knight. dxe5 fxe5 wins 2 points. When the attacker is cheaper than the victim, the defence doesn't help.", fen = "4k3/8/5p2/4n3/3P4/8/8/4K3 w - - 0 1", overlay = CardOverlay.ATTACKERS_DEFENDERS, focus = "e5"),
+                        TeachCard("But value matters too", "This knight is attacked once and defended once — 'equal', yet it's lost: the attacker is a 1-point pawn, the victim a 3-point knight. dxe5 fxe5 wins 2 points. When the attacker is cheaper than the victim, the defence doesn't help.", fen = "r3k3/pp4pp/5p2/4n3/3P4/8/PP3PPP/R3K3 w - - 0 1", overlay = CardOverlay.ATTACKERS_DEFENDERS, focus = "e5"),
                     ),
                     drill = DrillKind.COUNT,
                 ),
@@ -82,7 +82,7 @@ object Curriculum {
                     "Spot every undefended piece, yours and theirs, at a glance.",
                     listOf(
                         TeachCard("LPDO", "'Loose Pieces Drop Off' (John Nunn). A loose piece is one that NO piece of its own colour defends. It is not lost yet — but it is the target of every fork, double attack and discovered attack. Orange rings = loose pieces.", line = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5", overlay = CardOverlay.LOOSE),
-                        TeachCard("Why it matters: double attacks", "Here both black pieces are loose. Ne5! attacks both and one falls. Most tactics at 1000–1600 are exactly this: two loose pieces, one attack.", fen = "4k3/8/2r3b1/8/8/3N4/8/4K3 w - - 0 1", overlay = CardOverlay.ARROWS, arrows = listOf("d3e5", "~e5c6", "~e5g6"), rings = listOf("c6", "g6")),
+                        TeachCard("Why it matters: double attacks", "Black's rook on d7 is loose — nothing defends it. 47.Qe8+! checks the king AND attacks the rook: after the king moves, Qxd7 wins it. Most tactics at 1000–1600 are exactly this: a loose piece plus a check or second attack. (Real game, engine-verified.)", fen = "6k1/3r3p/1p4p1/4Q1K1/5PP1/4P3/7q/8 w - - 0 47", overlay = CardOverlay.ARROWS, arrows = listOf("e5e8", "~e8d7", "~e8g8"), rings = listOf("d7")),
                         TeachCard("The habit", "Every move, sweep the board once: which of MY pieces are loose? Which of THEIRS? If yours are loose, defend or move them before the opponent finds a fork. (Undeveloped pieces on their home squares are ignored here — they're rarely the target yet.)", line = "1. e4 e5 2. Nf3 d6 3. Bc4 Bg4 4. Nc3 g6", overlay = CardOverlay.LOOSE),
                     ),
                     drill = DrillKind.LOOSE,
@@ -140,7 +140,7 @@ object Curriculum {
                     "Take only what's really free — and never miss it.",
                     listOf(
                         TeachCard("Good and bad captures", "A capture wins when what you take is worth more than what you lose afterwards. Pawn = 1, knight/bishop = 3, rook = 5, queen = 9. White just grabbed e5 with the knight — but it's loose. Black to move: blue arrows = captures that really win.", line = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. Nxe5", overlay = CardOverlay.CAPTURES),
-                        TeachCard("Capture with the cheapest piece", "d5 is attacked by your pawn and knight, defended by one pawn. exd5! exd5 Nxd5 wins a pawn. Nxd5? exd5 exd5 would give a knight for two pawns. Cheapest piece first!", fen = "4k3/8/4p3/3p4/4P3/2N5/8/4K3 w - - 0 1", overlay = CardOverlay.ATTACKERS_DEFENDERS, focus = "d5"),
+                        TeachCard("Capture with the cheapest piece", "d5 is attacked by your pawn and knight, defended by one pawn. exd5! exd5 Nxd5 wins a pawn. Nxd5? exd5 exd5 would give a knight for two pawns. Cheapest piece first!", fen = "r3k3/pp3ppp/4p3/3p4/4P3/2N5/PP3PPP/R3K3 w - - 0 1", overlay = CardOverlay.ATTACKERS_DEFENDERS, focus = "d5"),
                     ),
                     drill = DrillKind.WINNING_CAPTURE,
                 ),
@@ -162,9 +162,9 @@ object Curriculum {
                     "fork", "Forks", "D · Direct",
                     "One piece attacks two targets.",
                     listOf(
-                        TeachCard("The fork", "A fork is one piece attacking two (or more) targets at once. The opponent can only save one. Knights are the best forkers because they jump.", fen = "4k3/8/2r3b1/8/8/3N4/8/4K3 w - - 0 1", overlay = CardOverlay.ARROWS, arrows = listOf("d3e5", "~e5c6", "~e5g6")),
-                        TeachCard("Pawn forks", "A pawn attacking two pieces is the cheapest fork of all.", fen = "4k3/8/8/2n1n3/8/3P4/8/4K3 w - - 0 1", overlay = CardOverlay.ARROWS, arrows = listOf("d3d4", "~d4c5", "~d4e5")),
-                        TeachCard("How to find forks", "1) Find two targets: the king, the queen, rooks, or LOOSE pieces. 2) Ask: which square attacks both? 3) Can one of my pieces get there safely (or with check)?", fen = "r3k3/8/8/8/8/8/8/4K2N w - - 0 1", overlay = CardOverlay.ARROWS, arrows = listOf("h1g3", "~g3e4"), rings = listOf("a8", "e8")),
+                        TeachCard("The fork", "A fork is one piece attacking two (or more) targets at once. The opponent can only save one. Knights are the best forkers because they jump. Here 36.Nb6+! checks the king on d7 and hits the rook on c8: after the king moves, Nxc8. (Real game, engine-verified.)", fen = "2r5/3k1p2/p1p3p1/P2N2np/2R5/1P4K1/6P1/8 w - - 0 36", overlay = CardOverlay.ARROWS, arrows = listOf("d5b6", "~b6d7", "~b6c8")),
+                        TeachCard("Pawn forks", "A pawn attacking two pieces is the cheapest fork of all. 45.d5+! attacks the king on e6 and the knight on c6 — the king must move and dxc6 wins the knight. (Real game, engine-verified.)", fen = "8/1P6/2npk3/6K1/3PP3/8/8/8 w - - 3 45", overlay = CardOverlay.ARROWS, arrows = listOf("d4d5", "~d5c6", "~d5e6")),
+                        TeachCard("How to find forks", "1) Find two targets: the king, the queen, rooks, or LOOSE pieces — here the king on e8 and the rook on a8. 2) Ask: which square attacks both? c7! 3) Can one of my pieces get there safely, ideally with check? The knight on b5 can: Nc7+ and Nxa8 next.", fen = "r3k3/pp3ppp/8/1N6/8/8/PPP2PPP/4K3 w - - 0 1", overlay = CardOverlay.ARROWS, arrows = listOf("b5c7", "~c7e8", "~c7a8"), rings = listOf("a8", "e8")),
                     ),
                     drill = DrillKind.FORK, drillCount = 8,
                 ),
@@ -181,7 +181,7 @@ object Curriculum {
                     "discovered", "Discovered attacks", "D · Direct",
                     "Move one piece to unleash another.",
                     listOf(
-                        TeachCard("Two threats with one move", "The rook on e1 looks at the black queen, but its own knight is in the way. Nd6+! checks the king AND uncovers the rook's attack on the queen. Black can't deal with both.", fen = "4k3/4q3/8/2P5/4N3/8/8/4R1K1 w - - 0 1", overlay = CardOverlay.ARROWS, arrows = listOf("e4d6", "~e1e7")),
+                        TeachCard("Two threats with one move", "The rook on e1 looks at the black queen, but its own knight is in the way. Nd6+! checks the king AND uncovers the rook's attack on the queen. Black can't deal with both. (Nf6+ works too — any knight check does the job.)", fen = "4k3/4q3/8/2P5/4N3/8/8/4R1K1 w - - 0 1", overlay = CardOverlay.ARROWS, arrows = listOf("e4d6", "~e1e7")),
                         TeachCard("How to spot them", "Look for YOUR long-range piece (bishop, rook, queen) aiming at an enemy piece with one of your own pieces in between. Moving that piece with a threat creates two attacks.", fen = "4k3/4q3/8/2P5/4N3/8/8/4R1K1 w - - 0 1", overlay = CardOverlay.ARROWS, arrows = listOf("~e1e7"), rings = listOf("e4")),
                     ),
                     drill = DrillKind.DISCOVERED, drillCount = 8,
