@@ -1,0 +1,364 @@
+package com.chesscoachy.learn
+
+import com.chesscoachy.chess.Mv
+import com.chesscoachy.chess.PColor
+import com.chesscoachy.chess.PKind
+import com.chesscoachy.chess.Pos
+import com.chesscoachy.chess.Rules
+import com.chesscoachy.chess.Sq
+import com.chesscoachy.chess.analysis.Attacks
+import com.chesscoachy.chess.analysis.BoardAnalyzer
+import com.chesscoachy.chess.analysis.Temperature
+import com.chesscoachy.common.Hint
+import com.chesscoachy.common.PuzzleHints
+import com.chesscoachy.data.content.ContentRepository
+import com.chesscoachy.data.content.Puzzle
+import com.chesscoachy.data.srs.Blindspot
+import com.chesscoachy.engine.EngineScheduler
+import com.chesscoachy.engine.ThreatProbe
+import com.chesscoachy.ui.board.Arrow
+import com.chesscoachy.ui.board.BoardOverlay
+import com.chesscoachy.ui.board.MarkStyle
+import com.chesscoachy.ui.board.SquareMark
+import com.chesscoachy.ui.theme.Coach
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+enum class QType { TAP_ALL, TAP_ONE, CHOICE, FIND_MOVES, PLAY_LINE }
+
+/** One practice question with everything needed to teach it. */
+data class DrillQ(
+    val type: QType,
+    val fen: String,
+    val orientation: PColor,
+    val lastMove: Mv?,
+    val prompt: String,
+    val tip: String,
+    val hints: List<Hint>,
+    val explanation: String,
+    val explainOverlay: BoardOverlay,
+    val blindspot: Blindspot,
+    val preOverlay: BoardOverlay = BoardOverlay.EMPTY,
+    val squares: Set<Int> = emptySet(),
+    val options: List<String> = emptyList(),
+    val correct: Int = -1,
+    val moves: Set<Mv> = emptySet(),
+    /** FIND_MOVES: true = find all of [moves], false = any one of them. */
+    val needAll: Boolean = true,
+    val solution: List<Mv> = emptyList(),
+    val puzzle: Puzzle? = null,
+)
+
+@Singleton
+class DrillGenerator @Inject constructor(
+    private val content: ContentRepository,
+    private val scheduler: EngineScheduler,
+    private val threatProbe: ThreatProbe,
+) {
+    private var positions: List<Puzzle> = emptyList()
+    private var allPuzzles: List<Puzzle> = emptyList()
+    /** Quiet-ish positions from real opening lines (prefixes of book lines and structures). */
+    private var openingFens: List<String> = emptyList()
+
+    private suspend fun load() {
+        if (positions.isNotEmpty()) return
+        positions = content.scanPositions() + content.funnelPositions()
+        allPuzzles = content.dailyPool() + content.woodpeckerSets().flatMap { it.puzzles } + content.funnelPositions() + content.scanPositions()
+        val lines = com.chesscoachy.engine.OpeningBook.allLines + content.structures().flatMap { l -> l.positions.map { it.moves } }
+        openingFens = lines.flatMap { line ->
+            val moves = Rules.parseSanLine(com.chesscoachy.chess.START_FEN, line) ?: return@flatMap emptyList()
+            (4..moves.size).mapNotNull { n -> Rules.playAll(com.chesscoachy.chess.START_FEN, moves.take(n)) }
+        }.distinct()
+    }
+
+    suspend fun next(kind: DrillKind, rating: Int): DrillQ = withContext(Dispatchers.Default) {
+        load()
+        repeat(60) {
+            runCatching { make(kind, rating) }.getOrNull()?.let { return@withContext it }
+        }
+        // Fallback that always exists: a temperature question.
+        make(DrillKind.TEMPERATURE, rating)!!
+    }
+
+    private fun pickPosition(): Puzzle = positions.random()
+
+    private fun themed(themes: Set<String>, rating: Int, maxMoves: Int = 6): Puzzle? {
+        val pool = allPuzzles.filter { p -> p.themes.any { it in themes } && p.moves.size <= maxMoves }
+        val near = pool.filter { it.rating in (rating - 350)..(rating + 250) }
+        return (near.ifEmpty { pool }).randomOrNull()
+    }
+
+    private suspend fun make(kind: DrillKind, rating: Int): DrillQ? {
+        val p = pickPosition()
+        val fen = p.startFen
+        val me = Rules.sideToMove(fen)
+        val them = me.opposite
+        val pos = Pos.fromFen(fen)
+        val last = p.setupMove
+        return when (kind) {
+            DrillKind.VISION -> {
+                val candidates = pos.pieces(me).filter { pos[it]!!.kind in setOf(PKind.KNIGHT, PKind.BISHOP, PKind.ROOK, PKind.QUEEN) }
+                    .filter { Attacks.from(pos.board, it).size in 3..11 }
+                val sq = candidates.randomOrNull() ?: return null
+                val piece = pos[sq]!!
+                val targets = Attacks.from(pos.board, sq).toSet()
+                val (ov, txt) = Explain.attacks(fen, sq)
+                val rule = when (piece.kind) {
+                    PKind.KNIGHT -> "Knights jump in an L (2+1) and ignore pieces in between."
+                    PKind.BISHOP -> "Bishops slide diagonally until they hit a piece; that square counts too."
+                    PKind.ROOK -> "Rooks slide along ranks and files until they hit a piece; that square counts too."
+                    else -> "The queen slides like a rook AND a bishop: 8 directions, each until it hits a piece."
+                }
+                DrillQ(
+                    QType.TAP_ALL, fen, me, last,
+                    "Tap EVERY square the ringed ${piece.kind.label} attacks (${targets.size} squares, including squares with pieces on them).",
+                    rule, listOf(
+                        Hint("Go one direction at a time. ${rule}"),
+                        Hint("Here are half of them.", BoardOverlay(marks = targets.shuffled().take(targets.size / 2).map { SquareMark(it, Coach.Forcing, MarkStyle.DOT) })),
+                    ),
+                    txt, ov, Blindspot.LOOSE_PIECES,
+                    preOverlay = BoardOverlay(marks = listOf(SquareMark(sq, Coach.Golden, MarkStyle.RING))),
+                    squares = targets,
+                )
+            }
+            DrillKind.COUNT -> {
+                val targets = (0..63).filter { s -> pos[s]?.let { it.kind != PKind.KING && it.kind != PKind.PAWN } == true && Attacks.isAttacked(pos.board, s, pos[s]!!.color.opposite) }
+                val sq = targets.randomOrNull() ?: return null
+                val piece = pos[sq]!!
+                val att = Attacks.attackers(pos.board, sq, piece.color.opposite).size
+                val def = Attacks.attackers(pos.board, sq, piece.color).size
+                val see = Attacks.see(pos.board, sq, piece.color.opposite)
+                val (ov, txt) = Explain.attackersDefenders(fen, sq)
+                val ring = BoardOverlay(marks = listOf(SquareMark(sq, Coach.Tense, MarkStyle.RING)))
+                val tip = "Trace every line INTO the ringed square: diagonals (bishops, queen, pawns), straight lines (rooks, queen), L-jumps (knights), and the king next to it."
+                when ((0..2).random()) {
+                    0 -> DrillQ(QType.CHOICE, fen, me, last, "How many times is the ringed ${piece.color.label} ${piece.kind.label} ATTACKED by the enemy?", tip,
+                        listOf(Hint("Count only ${piece.color.opposite.label} pieces. Start with the knights, then the long-range pieces, then pawns.")),
+                        txt, ov, Blindspot.LOOSE_PIECES, preOverlay = ring, options = listOf("1", "2", "3+"), correct = (att - 1).coerceIn(0, 2))
+                    1 -> DrillQ(QType.CHOICE, fen, me, last, "How many times is the ringed ${piece.color.label} ${piece.kind.label} DEFENDED by its own pieces?", tip,
+                        listOf(Hint("Count only ${piece.color.label} pieces that could recapture on that square.")),
+                        txt, ov, Blindspot.LOOSE_PIECES, preOverlay = ring, options = listOf("0", "1", "2", "3+"), correct = def.coerceAtMost(3))
+                    else -> DrillQ(QType.CHOICE, fen, me, last, "Can the ringed ${piece.color.label} ${piece.kind.label} be WON by capturing it?", tip,
+                        listOf(Hint("Compare: number of attackers vs defenders, and is any attacker cheaper than the piece?")),
+                        txt, ov, Blindspot.LOOSE_PIECES, preOverlay = ring, options = listOf("Yes, it can be won", "No, it's safe"), correct = if (see > 0) 0 else 1)
+                }
+            }
+            DrillKind.LOOSE -> {
+                val r = BoardAnalyzer.analyze(fen)
+                val loose = r.practicalLoose
+                if (loose.isEmpty() || loose.size > 4) return null
+                val w = loose.count { it.color == PColor.WHITE }
+                DrillQ(
+                    QType.TAP_ALL, fen, me, last,
+                    "Tap EVERY undefended piece on the board — both colours, not pawns, not kings (${loose.size}).",
+                    "For each piece ask: 'If it were captured, could its own side take back?' If not, it is loose.",
+                    listOf(
+                        Hint("$w white and ${loose.size - w} black."),
+                        Hint("One of them is ringed.", BoardOverlay(marks = listOf(SquareMark(loose.random().square, Coach.Loose, MarkStyle.RING)))),
+                    ),
+                    "Loose: " + loose.joinToString { "${it.color.label} ${it.label}" } + ". Loose pieces are the targets of forks and double attacks — LPDO!",
+                    BoardOverlay(marks = loose.map { SquareMark(it.square, Coach.Loose, MarkStyle.RING) }),
+                    Blindspot.LOOSE_PIECES, squares = loose.map { it.square }.toSet(),
+                )
+            }
+            DrillKind.HANGING -> {
+                val r = BoardAnalyzer.analyze(fen)
+                val win = r.enPriseOf(them).filter { it.gain >= 200 }
+                if (win.isEmpty()) return null
+                val t = win.first()
+                val (ov, txt) = Explain.attackersDefenders(fen, t.piece.square)
+                DrillQ(
+                    QType.TAP_ONE, fen, me, last,
+                    "One of ${them.label}'s pieces can be WON. Tap it.",
+                    "Check their pieces one by one: is it attacked by you? Is it defended? Is your attacker cheaper than it?",
+                    listOf(
+                        Hint("Look at your ${t.attackers.mapNotNull { pos[it]?.kind?.label }.distinct().joinToString(" / ")} — what does it attack?"),
+                        Hint("Your attacker is ringed.", BoardOverlay(marks = t.attackers.map { SquareMark(it, Coach.Forcing, MarkStyle.RING) })),
+                    ),
+                    txt, ov, Blindspot.LOOSE_PIECES, squares = win.map { it.piece.square }.toSet(),
+                )
+            }
+            DrillKind.THREAT -> {
+                val threat = runCatching { threatProbe.probe(fen, depth = 10) }.getOrNull() ?: return null
+                if (!threat.isReal) return null
+                val lastSan = last?.let { runCatching { Rules.san(p.fen, it) }.getOrNull() }
+                DrillQ(
+                    QType.TAP_ONE, fen, me, last,
+                    "Imagine it's ${them.label}'s move again. What would they play? Tap the square their piece moves TO (or the piece itself).",
+                    "Start from their last move (yellow squares)${lastSan?.let { ": $it" } ?: ""}. What does that piece attack now? What line did it open behind it? What is loose on your side?",
+                    listOf(
+                        Hint("The threat is made by their ${pos[threat.move.from]?.kind?.label ?: "piece"}."),
+                        Hint("That piece is ringed.", BoardOverlay(marks = listOf(SquareMark(threat.move.from, Coach.Threat, MarkStyle.RING)))),
+                    ),
+                    "If you passed, ${them.label} plays ${threat.san}: ${threat.severity.lowercase()}. Line: ${threat.line.joinToString(" ")}.",
+                    BoardOverlay(arrows = listOf(Arrow(threat.move.from, threat.move.to, Coach.Threat))),
+                    Blindspot.IGNORED_THREAT, squares = setOf(threat.move.from, threat.move.to),
+                )
+            }
+            DrillKind.BLUNDER_CHECK -> {
+                val legal = Rules.legalMoves(fen)
+                val before = BoardAnalyzer.analyze(fen)
+                val beforeSquares = before.enPriseOf(me).map { it.piece.square }.toSet()
+                val blunders = legal.filter { mv ->
+                    if (Rules.isCapture(fen, mv) || Rules.givesCheck(fen, mv)) return@filter false
+                    val after = Rules.play(fen, mv) ?: return@filter false
+                    BoardAnalyzer.findEnPrise(Pos.fromFen(after).board).any { it.piece.color == me && it.gain >= 250 && it.piece.square !in beforeSquares }
+                }
+                val unsafe = blunders.isNotEmpty() && Math.random() < 0.5
+                val mv = if (unsafe) blunders.random() else {
+                    val a = runCatching { scheduler.analyze(fen, depth = 10) }.getOrNull() ?: return null
+                    Mv.fromUci(a.bestMove ?: return null)
+                }
+                val after = Rules.play(fen, mv) ?: return null
+                val san = Rules.san(fen, mv)
+                val victim = BoardAnalyzer.findEnPrise(Pos.fromFen(after).board).filter { it.piece.color == me }.maxByOrNull { it.gain }
+                val explainOv = if (unsafe && victim != null) BoardOverlay(
+                    arrows = victim.attackers.map { Arrow(it, victim.piece.square, Coach.Bad) } + Arrow(mv.from, mv.to, Coach.Forcing),
+                    marks = listOf(SquareMark(victim.piece.square, Coach.Bad, MarkStyle.RING)),
+                ) else BoardOverlay(arrows = listOf(Arrow(mv.from, mv.to, Coach.Good)))
+                DrillQ(
+                    QType.CHOICE, fen, me, last,
+                    "Someone suggests $san (blue arrow). Do the RECHECK: is it safe?",
+                    "Picture the board after $san. Then list every capture and check ${them.label} would have. Does any of them win material?",
+                    listOf(Hint("After $san, look at the square the piece lands on AND the squares it stopped defending.")),
+                    if (unsafe && victim != null) "Blunder: after $san, ${them.label} wins your ${victim.piece.label} (about ${victim.gain / 100} points)."
+                    else "Safe: this is the engine's choice; after $san none of their checks or captures wins material.",
+                    explainOv, Blindspot.NO_BLUNDER_CHECK,
+                    preOverlay = BoardOverlay(arrows = listOf(Arrow(mv.from, mv.to, Coach.Forcing))),
+                    options = listOf("Safe ✓", "Blunder ✗"), correct = if (unsafe) 1 else 0,
+                )
+            }
+            DrillKind.CHECKS -> {
+                val r = BoardAnalyzer.analyze(fen)
+                if (r.checks.size !in 2..5) return null
+                val kinds = r.checks.mapNotNull { pos[it.mv.from]?.kind?.label }.distinct()
+                DrillQ(
+                    QType.FIND_MOVES, fen, me, last,
+                    "Find ALL ${r.checks.size} checks. Play each one on the board (it won't be executed).",
+                    "Go piece by piece: queen, rooks, bishops, knights, pawns. Which can reach a square that attacks the enemy king? Even bad checks count.",
+                    listOf(
+                        Hint("Checks come from your ${kinds.joinToString(" and ")}."),
+                        Hint("One of them is shown.", BoardOverlay(arrows = listOf(r.checks.random().mv.let { Arrow(it.from, it.to, Coach.Forcing) }))),
+                    ),
+                    "All checks: " + r.checks.joinToString { it.san } + (if (r.mateInOne.isNotEmpty()) ". One of them is MATE!" else ".") + " Listing them all takes 3 seconds once it's a habit.",
+                    BoardOverlay(arrows = r.checks.map { Arrow(it.mv.from, it.mv.to, Coach.Forcing) }),
+                    Blindspot.MISSED_FORCING, moves = r.checks.map { it.mv }.toSet(),
+                )
+            }
+            DrillKind.WINNING_CAPTURE -> {
+                val r = BoardAnalyzer.analyze(fen)
+                val good = r.captures.filter { it.see >= 200 }
+                if (good.isEmpty()) return null
+                DrillQ(
+                    QType.FIND_MOVES, fen, me, last,
+                    "Play a capture that WINS material.",
+                    "For each capture, count: what you take minus what you lose if they take back. Capture with your cheapest piece.",
+                    listOf(
+                        Hint("The target is their ${pos[good.first().mv.to]?.kind?.label ?: "piece"}."),
+                        Hint("The target is ringed.", BoardOverlay(marks = good.map { SquareMark(it.mv.to, Coach.Bad, MarkStyle.RING) })),
+                    ),
+                    "Winning captures: " + good.joinToString { "${it.san} (+${it.see / 100})" } + ". " +
+                        r.captures.filter { it.see < 0 }.takeIf { it.isNotEmpty() }?.let { "Losing captures to avoid: " + it.joinToString { c -> c.san } + "." }.orEmpty(),
+                    BoardOverlay(arrows = good.map { Arrow(it.mv.from, it.mv.to, Coach.Good) }),
+                    Blindspot.LOOSE_PIECES, moves = good.map { it.mv }.toSet(), needAll = false,
+                )
+            }
+            DrillKind.MATE_IN_1 -> puzzleQ(themed(setOf("mateIn1"), rating, 2) ?: return null, "Checkmate in ONE move.",
+                "Look at every check. Mate = check + no escape squares + no block + no capture.", Blindspot.KING_SAFETY)
+            DrillKind.FORK -> puzzleQ(themed(setOf("fork"), rating) ?: return null, "Find the FORK.",
+                "Find two targets (king, queen, rooks, loose pieces), then the square that attacks both.", Blindspot.MISSED_FORCING)
+            DrillKind.PIN_SKEWER -> puzzleQ(themed(setOf("pin", "skewer"), rating) ?: return null, "Use the PIN or SKEWER.",
+                "Look along lines (files, ranks, diagonals) for two enemy pieces in a row, especially king or queen.", Blindspot.MISSED_FORCING)
+            DrillKind.DISCOVERED -> puzzleQ(themed(setOf("discoveredAttack", "doubleCheck"), rating) ?: return null, "Find the DISCOVERED attack.",
+                "Find your long-range piece aimed at a target with one of your own pieces in the way. Move that piece with a threat.", Blindspot.MISSED_FORCING)
+            DrillKind.MATE_PATTERNS -> puzzleQ(themed(setOf("mateIn2", "backRankMate", "smotheredMate", "arabianMate", "hookMate", "anastasiaMate"), rating) ?: return null,
+                "Deliver MATE.", "Checks first. Which check leaves the king with only one reply — and then mate?", Blindspot.KING_SAFETY)
+            DrillKind.WORST_PIECE -> {
+                val r = BoardAnalyzer.analyze(fen)
+                val mine = r.activity.filter { it.piece.color == me }.sortedBy { it.score }
+                if (mine.size < 3) return null
+                val ans = mine.take(2)
+                DrillQ(
+                    QType.TAP_ONE, fen, me, last,
+                    "Tap your WORST-placed piece (knights, bishops, rooks, queen).",
+                    "Count each piece's safe squares. Typical culprits: knight on the rim, bishop blocked by its own pawns, undeveloped piece, rook behind its own pawn.",
+                    listOf(Hint("It has only ${ans.first().mobility} safe square(s).")),
+                    "Least active: " + mine.take(3).joinToString { "${it.piece.label} (${it.mobility} safe squares${if (it.reasons.isNotEmpty()) ", " + it.reasons.joinToString() else ""})" } +
+                        ". In a calm position, improving it is your plan.",
+                    BoardOverlay(marks = ans.map { SquareMark(it.piece.square, Coach.Worst, MarkStyle.CORNER) }),
+                    Blindspot.PASSIVE_PLAN, squares = ans.map { it.piece.square }.toSet(),
+                )
+            }
+            DrillKind.PAWN_BREAK -> {
+                val r = BoardAnalyzer.analyze(fen)
+                val br = r.pawnBreaks.getValue(me)
+                if (br.isEmpty()) return null
+                DrillQ(
+                    QType.TAP_ONE, fen, me, last,
+                    "Tap a pawn that can make a PAWN BREAK (a push that hits an enemy pawn).",
+                    "Look at your pawns that face enemy pawns. Which one can step forward to touch an enemy pawn diagonally?",
+                    listOf(Hint("There ${if (br.size == 1) "is 1 break" else "are ${br.size} breaks"}. Look near the ${Sq.fileName(Sq.file(br.first().mv.from))}-file.")),
+                    br.joinToString("\n") { "${it.label}: ${it.note}" } + "\nBreaks open lines for your rooks and bishops.",
+                    BoardOverlay(arrows = br.map { Arrow(it.mv.from, it.mv.to, Coach.Break) }),
+                    Blindspot.PASSIVE_PLAN, squares = br.map { it.mv.from }.toSet(),
+                )
+            }
+            DrillKind.GOLDEN -> {
+                val r = BoardAnalyzer.analyze(fen)
+                val g = r.goldenSquares.getValue(me)
+                if (g.isEmpty()) return null
+                DrillQ(
+                    QType.TAP_ONE, fen, me, last,
+                    "Tap a GOLDEN square for your pieces (enemy half, protected by your pawn, never attackable by their pawns).",
+                    "Look in the enemy half for squares your pawns protect. Then check: can any enemy pawn ever attack it?",
+                    listOf(Hint("Look on the ${Sq.fileName(Sq.file(g.first()))}-file.")),
+                    "Golden squares: " + g.joinToString { Sq.name(it) } + ". A knight there can never be chased away by a pawn.",
+                    BoardOverlay(marks = g.map { SquareMark(it, Coach.Golden, MarkStyle.FILL) }),
+                    Blindspot.PASSIVE_PLAN, squares = g.toSet(),
+                )
+            }
+            DrillKind.TEMPERATURE -> {
+                // Balance the answers: choose the target temperature first, then find a matching position.
+                val want = Temperature.entries.random()
+                val candidates = (openingFens.shuffled().take(30) + positions.shuffled().take(10).map { it.startFen })
+                val (tf, r) = candidates.asSequence().map { it to BoardAnalyzer.analyze(it) }.firstOrNull { it.second.temperature == want }
+                    ?: (fen to BoardAnalyzer.analyze(fen))
+                val fromOpening = tf != fen
+                @Suppress("NAME_SHADOWING") val me = Rules.sideToMove(tf)
+                @Suppress("NAME_SHADOWING") val last = if (fromOpening) null else last
+                @Suppress("NAME_SHADOWING") val fen = tf
+                DrillQ(
+                    QType.CHOICE, fen, me, last,
+                    "Thermometer: how much thinking does this position deserve for ${me.label}?",
+                    "CALM = nothing touches, no threats. TENSE = pieces in contact, pins, checks available. CRITICAL = something hangs, a king is under fire, or a tactic exists.",
+                    listOf(Hint("Run A and D: is anything loose or en prise? Any checks? Any pins?")),
+                    "${r.temperature.label.uppercase()}: " + r.temperatureReasons.joinToString("; ") + ". " + r.temperature.budgetHint,
+                    BoardOverlay(marks = r.enPrise.map { SquareMark(it.piece.square, Coach.Bad, MarkStyle.RING) }, arrows = r.checks.map { Arrow(it.mv.from, it.mv.to, Coach.Forcing) }),
+                    Blindspot.TIME_SINK, options = Temperature.entries.map { it.label }, correct = r.temperature.ordinal,
+                )
+            }
+        }
+    }
+
+    private val friendly = mapOf(
+        "fork" to "fork", "pin" to "pin", "skewer" to "skewer", "discoveredAttack" to "discovered attack", "doubleCheck" to "double check",
+        "deflection" to "deflection", "attraction" to "attraction", "hangingPiece" to "hanging piece", "backRankMate" to "back-rank mate",
+        "smotheredMate" to "smothered mate", "mateIn1" to "mate in 1", "mateIn2" to "mate in 2", "sacrifice" to "sacrifice",
+        "trappedPiece" to "trapped piece", "intermezzo" to "in-between move", "xRayAttack" to "x-ray",
+    )
+
+    private fun puzzleQ(p: Puzzle, prompt: String, tip: String, bs: Blindspot): DrillQ {
+        val fen = p.startFen
+        val themes = p.themes.mapNotNull { friendly[it] }.distinct()
+        return DrillQ(
+            QType.PLAY_LINE, fen, Rules.sideToMove(fen), p.setupMove,
+            "$prompt (${Rules.sideToMove(fen).label} to move${if (themes.isNotEmpty()) " · themes: " + themes.joinToString() else ""})", tip,
+            PuzzleHints.forMove(fen, p.solution.first(), p.themes),
+            "Solution: " + Rules.sanLine(fen, p.solution).joinToString(" ") + ". Use ◀ ▶ to replay it and ask why each move works.",
+            BoardOverlay(arrows = listOf(Arrow(p.solution.first().from, p.solution.first().to, Coach.Good))),
+            bs, solution = p.solution, puzzle = p,
+        )
+    }
+}

@@ -17,6 +17,7 @@ import kotlin.math.roundToInt
 enum class Module(val title: String) {
     SCAN("3-Second Scan"), FUNNEL("Thought Funnel"), STRUCTURE("Structure Lab"), TRAP("Trap Drills"),
     WOODPECKER("Woodpecker"), TOURNAMENT("Tournament"), REVIEW("Blindspot Review"), DAILY("Daily Puzzles"),
+    LEARN("Learning Path"),
 }
 
 /** Single entry point for recording training results, SRS scheduling and the rating estimate. */
@@ -33,6 +34,7 @@ class TrainingRepository @Inject constructor(
     fun activeDays(sinceDays: Int = 30) = db.attempts().activeDays(now() - sinceDays * Sm2.DAY_MS)
     fun ratingHistory() = db.ratings().all()
     fun recentGames() = db.games().recent()
+    fun attemptCount(module: Module) = db.attempts().count(module.name)
 
     suspend fun record(module: Module, itemId: String, correct: Boolean, timeMs: Long, blindspot: Blindspot? = null, detail: String = "") {
         db.attempts().insert(Attempt(module = module.name, itemId = itemId, correct = correct, timeMs = timeMs, blindspot = blindspot?.name, at = now(), detail = detail))

@@ -29,6 +29,7 @@ interface AttemptDao {
     fun stats(since: Long): Flow<List<ModuleStat>>
     @Query("SELECT * FROM attempts WHERE module = :module ORDER BY at DESC LIMIT :limit") suspend fun recent(module: String, limit: Int = 100): List<Attempt>
     @Query("SELECT blindspot FROM attempts WHERE correct = 0 AND blindspot IS NOT NULL AND at >= :since") suspend fun misses(since: Long): List<String>
+    @Query("SELECT COUNT(*) FROM attempts WHERE module = :module") fun count(module: String): Flow<Int>
     @Query("SELECT COUNT(DISTINCT (at / 86400000)) FROM attempts WHERE at >= :since") fun activeDays(since: Long): Flow<Int>
 }
 

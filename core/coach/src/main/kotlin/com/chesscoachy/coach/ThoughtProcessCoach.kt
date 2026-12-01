@@ -66,8 +66,8 @@ object ThoughtProcessCoach {
         run {
             val f = mutableListOf<String>()
             val h = mutableListOf<Highlight>()
-            val myLoose = report.looseOf(me).filter { it.kind != PKind.PAWN }
-            val theirLoose = report.looseOf(them).filter { it.kind != PKind.PAWN }
+            val myLoose = report.practicalLoose.filter { it.color == me }
+            val theirLoose = report.practicalLoose.filter { it.color == them }
             if (myLoose.isNotEmpty()) f += "Your loose pieces: ${myLoose.joinToString { it.label }}."
             if (theirLoose.isNotEmpty()) f += "Their loose pieces: ${theirLoose.joinToString { it.label }} — targets for forks and double attacks."
             (myLoose + theirLoose).forEach { h += Highlight(HighlightKind.LOOSE, square = it.square) }

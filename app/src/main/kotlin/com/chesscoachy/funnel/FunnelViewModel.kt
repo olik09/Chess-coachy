@@ -71,6 +71,8 @@ data class FunnelState(
     val llmAvailable: Boolean = false,
     val solved: Int = 0,
     val total: Int = 0,
+    val hints: List<com.chesscoachy.common.Hint> = emptyList(),
+    val hintsUsed: Int = 0,
 )
 
 @HiltViewModel
@@ -93,6 +95,30 @@ class FunnelViewModel @Inject constructor(
 
     init { next() }
 
+    fun hint() = _s.update { it.copy(hintsUsed = (it.hintsUsed + 1).coerceAtMost(it.hints.size)) }
+
+    private fun ring(sq: Int, c: androidx.compose.ui.graphics.Color) = com.chesscoachy.ui.board.BoardOverlay(marks = listOf(com.chesscoachy.ui.board.SquareMark(sq, c, com.chesscoachy.ui.board.MarkStyle.RING)))
+
+    private fun setThreatHints() = viewModelScope.launch {
+        val base = com.chesscoachy.common.Hint("Start from their last move (yellow squares). What does that piece attack now? What line did it open behind it? Is any of your pieces loose?")
+        _s.update { it.copy(hints = listOf(base), hintsUsed = 0) }
+        val t = threatDeferred?.await() ?: return@launch
+        val extra = if (t.isReal) com.chesscoachy.common.Hint("Their dangerous piece is ringed. Where does it want to go?", ring(t.move.from, com.chesscoachy.ui.theme.Coach.Threat))
+        else com.chesscoachy.common.Hint("Count attackers and defenders on your pieces: if nothing of yours can be won and no mate is threatened, there is no REAL threat.")
+        _s.update { if (it.step == FunnelStep.THREAT) it.copy(hints = listOf(base, extra)) else it }
+    }
+
+    private fun setCandidateHints() {
+        val r = report ?: return
+        val forcing = (r.checks + r.captures.filter { it.see >= 0 } + r.threats).distinctBy { it.mv }
+        _s.update {
+            it.copy(hintsUsed = 0, hints = listOf(
+                com.chesscoachy.common.Hint("D · You have ${r.checks.size} check(s), ${r.captures.size} capture(s) and ${r.threats.size} threat-making move(s). Strong players look at these FIRST, then 1 quiet improving move."),
+                com.chesscoachy.common.Hint("All your forcing moves are drawn in blue. Pick the 2–3 most promising.", com.chesscoachy.ui.board.BoardOverlay(arrows = forcing.map { c -> com.chesscoachy.ui.board.Arrow(c.mv.from, c.mv.to, com.chesscoachy.ui.theme.Coach.Forcing, dashed = true) })),
+            ))
+        }
+    }
+
     fun next() {
         job?.cancel()
         nudged = false
@@ -110,8 +136,10 @@ class FunnelViewModel @Inject constructor(
             rootAnalysis = async { runCatching { scheduler.analyze(fen, depth = 13, multiPv = 3) }.getOrNull() }
             if (report!!.inCheck) {
                 _s.update { it.copy(step = FunnelStep.CANDIDATES, threatVerdict = "You're in check: the threat is the check itself. List every way out.") }
+                setCandidateHints()
             } else {
                 _s.update { it.copy(step = FunnelStep.THREAT) }
+                setThreatHints()
             }
         }
     }
@@ -136,7 +164,7 @@ class FunnelViewModel @Inject constructor(
         }
     }
 
-    fun toCandidates() = _s.update { it.copy(step = FunnelStep.CANDIDATES) }
+    fun toCandidates() { _s.update { it.copy(step = FunnelStep.CANDIDATES) }; setCandidateHints() }
 
     // ---- Step 2: candidates
     fun addCandidate(mv: Mv) {
@@ -171,7 +199,12 @@ class FunnelViewModel @Inject constructor(
         val c = s.candidates.getOrNull(i) ?: return toDecide()
         val after = Rules.play(s.rootFen, c.mv) ?: return
         replyAnalysis = viewModelScope.async { runCatching { scheduler.analyze(after, depth = 12, multiPv = 3) }.getOrNull() }
-        _s.update { it.copy(step = FunnelStep.REFUTE, refuteIndex = i, boardFen = after, lastMove = c.mv, refuteMessage = null) }
+        _s.update { it.copy(step = FunnelStep.REFUTE, refuteIndex = i, boardFen = after, lastMove = c.mv, refuteMessage = null, hintsUsed = 0,
+            hints = listOf(com.chesscoachy.common.Hint("Be your opponent. After ${c.san}: what did your move leave undefended? Which checks and captures do they have now?"))) }
+        viewModelScope.launch {
+            val best = replyAnalysis?.await()?.best?.move?.let(Mv::fromUci) ?: return@launch
+            _s.update { st -> if (st.step == FunnelStep.REFUTE && st.refuteIndex == i) st.copy(hints = st.hints.take(1) + com.chesscoachy.common.Hint("Their best reply uses the ringed piece.", ring(best.from, com.chesscoachy.ui.theme.Coach.Threat))) else st }
+        }
     }
 
     fun opponentReply(mv: Mv) {
@@ -214,7 +247,7 @@ class FunnelViewModel @Inject constructor(
                 val kinds = r?.let { (it.checks + it.captures + it.threats).firstOrNull { c -> c.mv == bestMv }?.kinds } ?: setOf(CandidateKind.QUIET)
                 "The engine's top move wasn't on your list: $bestSan (${ThoughtProcessCoach.candidateKindLabel(kinds)})."
             } else null
-            _s.update { it.copy(step = FunnelStep.DECIDE, boardFen = s.rootFen, lastMove = s.puzzle?.setupMove, engineBestSan = bestSan, missedBest = missed, waitingEngine = false) }
+            _s.update { it.copy(hints = emptyList(), hintsUsed = 0, step = FunnelStep.DECIDE, boardFen = s.rootFen, lastMove = s.puzzle?.setupMove, engineBestSan = bestSan, missedBest = missed, waitingEngine = false) }
         }
     }
 

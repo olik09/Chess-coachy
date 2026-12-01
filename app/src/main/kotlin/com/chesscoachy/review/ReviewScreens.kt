@@ -33,6 +33,7 @@ import com.chesscoachy.common.ScreenScaffold
 import com.chesscoachy.common.SectionCard
 import com.chesscoachy.data.srs.Blindspot
 import com.chesscoachy.ui.board.BoardOverlay
+import com.chesscoachy.common.overlayUpTo
 import com.chesscoachy.ui.board.ChessBoard
 import com.chesscoachy.ui.theme.Coach
 
@@ -98,12 +99,17 @@ private fun SolveBody(title: String, onBack: () -> Unit, vm: SolveViewModel) {
             }
             Text("${s.orientation.label} to move · ${item.prompt}", style = MaterialTheme.typography.titleSmall)
             if (s.busy) LinearProgressIndicator()
+            val replaying = s.status != null && !s.interactive && s.replay.isNotEmpty()
             if (s.fen.isNotEmpty()) ChessBoard(
-                fen = s.fen, orientation = s.orientation, lastMove = s.lastMove, interactive = s.interactive,
-                overlay = s.hint?.let { BoardOverlay.arrow(it, Coach.Golden) } ?: BoardOverlay.EMPTY,
+                fen = if (replaying) s.replay[s.replayIndex].fen else s.fen, orientation = s.orientation,
+                lastMove = if (replaying) s.replay[s.replayIndex].lastMove else s.lastMove, interactive = s.interactive,
+                overlay = if (replaying) BoardOverlay.EMPTY else (s.hint?.let { BoardOverlay.arrow(it, Coach.Golden) } ?: BoardOverlay.EMPTY) + s.hints.overlayUpTo(s.hintsUsed),
                 onMove = vm::move,
             )
+            if (replaying) com.chesscoachy.common.NavigatorBar(s.replayIndex, s.replay, vm::replayTo)
             FeedbackBanner(s.feedback, if (s.status == false) Coach.Bad else Coach.Good)
+            if (s.interactive && s.status == null) com.chesscoachy.common.HintLadder(s.hints, s.hintsUsed, vm::hint,
+                tip = "RADAR in 10 seconds: R — what do they threaten? A — what's loose? D — list your checks, captures, threats. Then pick the most forcing one that works.")
             s.ratingDelta?.let { Text("Rating ${if (it >= 0) "+" else ""}$it", color = if (it >= 0) Coach.Good else Coach.Bad) }
             if (s.status != null && !s.interactive) Button(onClick = vm::next) { Text("Next") }
             Spacer(Modifier.height(24.dp))

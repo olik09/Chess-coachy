@@ -40,6 +40,9 @@ object OpeningBook {
         "e4 d5 exd5 Qxd5 Nc3 Qa5",
     )
 
+    /** All book lines (SAN, space separated) — also used to generate calm/tense teaching positions. */
+    val allLines: List<String> get() = mainstream + gambits
+
     /** Returns the next SAN move from a book line consistent with [history], or null. */
     fun pick(history: List<String>, personality: Personality, random: Random): String? {
         val book = if (personality == Personality.GAMBITEER) gambits + mainstream.take(4) else mainstream

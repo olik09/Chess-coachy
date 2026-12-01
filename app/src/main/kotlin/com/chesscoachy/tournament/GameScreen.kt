@@ -66,11 +66,18 @@ fun GameScreen(botId: String, color: String, round: Int, onBack: () -> Unit, onA
                 Text(if (s.botThinking) "${s.bot?.name} is thinking…" else s.bot?.name ?: "", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 ClockFace(if (botColor == PColor.WHITE) s.whiteMs else s.blackMs, s.running == botColor)
             }
+            val replay = remember(s.over, s.moves.size) { if (s.over) com.chesscoachy.common.Lines.build(com.chesscoachy.chess.START_FEN, s.moves) else emptyList() }
+            var navIndex by remember(replay.size) { mutableStateOf(replay.lastIndex.coerceAtLeast(0)) }
+            val shown = replay.getOrNull(navIndex)
             ChessBoard(
-                fen = s.fen, orientation = s.userColor, lastMove = s.lastMove,
+                fen = shown?.fen ?: s.fen, orientation = s.userColor, lastMove = shown?.lastMove ?: s.lastMove,
                 interactive = !s.over, movableColor = s.userColor,
                 onMove = vm::userMove,
             )
+            if (s.over && replay.size > 1) {
+                com.chesscoachy.common.NavigatorBar(navIndex, replay, onIndex = { navIndex = it.coerceIn(0, replay.lastIndex) })
+                Text("◀ ▶ step through the game. The Thought Audit marks your mistakes and shows the best moves.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ClockFace(if (s.userColor == PColor.WHITE) s.whiteMs else s.blackMs, s.running == s.userColor, label = "You")
                 if (s.hints) s.temperature?.let { TemperatureChip(it) }

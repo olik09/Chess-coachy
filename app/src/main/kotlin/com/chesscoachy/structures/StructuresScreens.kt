@@ -21,6 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -34,6 +37,7 @@ import com.chesscoachy.common.ScreenScaffold
 import com.chesscoachy.common.SectionCard
 import com.chesscoachy.ui.board.Arrow
 import com.chesscoachy.ui.board.BoardOverlay
+import com.chesscoachy.common.overlayUpTo
 import com.chesscoachy.ui.board.ChessBoard
 import com.chesscoachy.ui.board.MarkStyle
 import com.chesscoachy.ui.board.SquareMark
@@ -83,11 +87,17 @@ fun StructureLessonScreen(id: String, onBack: () -> Unit, vm: StructuresViewMode
             }
             Text(p.title, style = MaterialTheme.typography.titleMedium)
             val quiz = p.quiz.getOrNull(s.quizIndex)
-            val overlay = if (s.showGuides && (quiz == null || s.quizFeedback != null)) BoardOverlay(
+            var hintsUsed by remember(p.id, s.quizIndex) { mutableStateOf(0) }
+            val guides = BoardOverlay(
                 marks = p.goldenWhite.map { SquareMark(Sq.parse(it), Coach.Golden, MarkStyle.FILL) } +
                     p.goldenBlack.map { SquareMark(Sq.parse(it), Coach.Golden, MarkStyle.RING) },
                 arrows = p.breaks.map { Arrow(Sq.parse(it.from), Sq.parse(it.to), Coach.Break) },
-            ) else BoardOverlay.EMPTY
+            )
+            val quizHints = listOf(
+                com.chesscoachy.common.Hint("Read the 'Plans in this position' box below — the answer follows from it. Rule: ${l.keyRules.first()}"),
+                com.chesscoachy.common.Hint("The structure guides are now on the board: green = golden squares, yellow = pawn breaks.", guides),
+            )
+            val overlay = if ((s.showGuides && (quiz == null || s.quizFeedback != null)) || (quiz != null && s.quizFeedback == null && hintsUsed >= 2)) guides else BoardOverlay.EMPTY
             ChessBoard(
                 fen = s.fen, orientation = s.orientation, lastMove = s.lastMove,
                 interactive = quiz?.type == "move" && s.quizFeedback == null,
@@ -100,6 +110,7 @@ fun StructureLessonScreen(id: String, onBack: () -> Unit, vm: StructuresViewMode
                 Pill("QUIZ ${s.quizIndex + 1}/${p.quiz.size}", Coach.Forcing, filled = true)
                 Spacer(Modifier.height(6.dp))
                 Text(quiz.question, style = MaterialTheme.typography.titleSmall)
+                if (s.quizFeedback == null) com.chesscoachy.common.HintLadder(quizHints, hintsUsed, { hintsUsed++ }, Modifier.padding(top = 6.dp))
                 FeedbackBanner(s.quizFeedback, if (s.quizCorrect == true) Coach.Good else Coach.Bad, Modifier.padding(top = 6.dp))
                 if (s.quizFeedback != null) Button(onClick = vm::nextQuiz, modifier = Modifier.padding(top = 6.dp)) { Text("Continue") }
             }
@@ -144,12 +155,22 @@ fun TrapDrillScreen(onBack: () -> Unit, vm: TrapsViewModel = hiltViewModel()) {
                     Pill(String.format(java.util.Locale.US, "%.1f s", secs), if (s.moveMs <= 5000) Coach.Good else Coach.Bad, filled = true)
                     if (s.speedRun) Pill("Run ${s.speedIndex + 1}/${s.traps.size} · ${s.speedTotalMs / 1000}s", Coach.Forcing)
                 }
+                val replaying = s.finished && s.replay.isNotEmpty()
                 ChessBoard(
-                    fen = s.fen, orientation = s.orientation, lastMove = s.lastMove, interactive = !s.finished,
-                    overlay = s.hint?.let { BoardOverlay.arrow(it, Coach.Golden) } ?: BoardOverlay.EMPTY,
+                    fen = if (replaying) s.replay[s.replayIndex].fen else s.fen, orientation = s.orientation,
+                    lastMove = if (replaying) s.replay[s.replayIndex].lastMove else s.lastMove, interactive = !s.finished,
+                    overlay = if (replaying) BoardOverlay.EMPTY else (s.hint?.let { BoardOverlay.arrow(it, Coach.Golden) } ?: BoardOverlay.EMPTY) + s.hints.overlayUpTo(s.hintsUsed),
                     onMove = vm::move,
                 )
+                if (replaying) {
+                    com.chesscoachy.common.NavigatorBar(s.replayIndex, s.replay, vm::replayTo)
+                    Text("◀ ▶ Replay the whole opening: find the exact move where they broke a principle.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 FeedbackBanner(s.feedback, if (s.success == false) Coach.Bad else Coach.Tense)
+                if (!s.finished) {
+                    SectionCard { Text("Why it's a mistake", style = MaterialTheme.typography.titleSmall); Text(trap.mistake, style = MaterialTheme.typography.bodyMedium) }
+                    com.chesscoachy.common.HintLadder(s.hints, s.hintsUsed, vm::hint, tip = "Their mistake usually leaves something loose or their king exposed. Look at checks and captures first.")
+                }
                 if (s.finished) {
                     SectionCard {
                         Text("Principle", style = MaterialTheme.typography.titleSmall)

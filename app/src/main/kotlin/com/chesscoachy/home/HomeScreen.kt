@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +55,8 @@ import com.chesscoachy.ui.theme.Coach
 private data class ModuleTile(val title: String, val blurb: String, val icon: ImageVector, val route: String, val color: Color)
 
 private val tiles = listOf(
+    ModuleTile("Learning Path", "22 lessons, step by step", Icons.Filled.School, Routes.PATH, Coach.Golden),
+    ModuleTile("Method", "RADAR + Thermometer", Icons.Filled.MenuBook, Routes.METHOD, Coach.Forcing),
     ModuleTile("3-Second Scan", "Read the board's story in one glance", Icons.Filled.Radar, Routes.SCAN, Coach.Forcing),
     ModuleTile("Thought Funnel", "Threat → candidates → refute", Icons.Filled.Psychology, Routes.FUNNEL, Coach.Threat),
     ModuleTile("Structure Lab", "Plans from pawns, not memory", Icons.Filled.AccountTree, Routes.STRUCTURES, Coach.Golden),
@@ -98,6 +102,20 @@ fun HomeScreen(onNavigate: (String) -> Unit, vm: HomeViewModel = hiltViewModel()
                 }
             }
             item {
+                val done = com.chesscoachy.learn.Curriculum.lessons.count { it.id in s.learn.completed }
+                val total = com.chesscoachy.learn.Curriculum.lessons.size
+                val cur = com.chesscoachy.learn.Curriculum.lessons.firstOrNull { it.id !in s.learn.completed }
+                SectionCard(onClick = { onNavigate(Routes.PATH) }, color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Text("🎓 Learning Path · $done/$total lessons", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (done == 0) "New here? START HERE. Your coach teaches one skill at a time — from seeing the board to playing full 5+3 games — with hints and explanations at every step."
+                        else "Next: ${cur?.title ?: "all done!"} — ${cur?.goal ?: "keep playing and auditing your games."}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    ProgressLine(done / total.toFloat(), Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+            item {
                 SectionCard(onClick = { onNavigate(Routes.METHOD) }, color = Color(0xFF1C2433)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("R·A·D·A·R", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, color = Coach.Forcing)
@@ -135,7 +153,7 @@ fun HomeScreen(onNavigate: (String) -> Unit, vm: HomeViewModel = hiltViewModel()
                     }
                 }
             }
-            item { Text("Training modules", style = MaterialTheme.typography.titleLarge) }
+            item { Text("Free practice", style = MaterialTheme.typography.titleLarge) }
             items(tiles.chunked(2)) { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { t ->

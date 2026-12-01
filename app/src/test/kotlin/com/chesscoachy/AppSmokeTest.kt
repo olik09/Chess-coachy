@@ -41,9 +41,22 @@ class AppSmokeTest {
 
     private val out = File("build/screens").apply { mkdirs() }
 
+    @javax.inject.Inject lateinit var repo: com.chesscoachy.data.repo.TrainingRepository
+
     @Before fun setUp() {
         assumeTrue(File(System.getenv("STOCKFISH_BIN") ?: "").exists())
         hilt.inject()
+        // A finished game where the player (Black) blunders into Scholar's mate, for the replay.
+        kotlinx.coroutines.runBlocking {
+            repo.saveGame(
+                com.chesscoachy.data.db.GameRecord(
+                    pgn = "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0", uciMoves = "e2e4 e7e5 f1c4 b8c6 d1h5 g8f6 h5f7",
+                    result = "1-0", userColor = "black", botId = "rex", botName = "Rex", botElo = 1000,
+                    moveTimesMs = "1000,2000,1500,3000,1000,4000,500", clockAfterMs = "302000,301000,303500,300000,305000,299000,307000",
+                    endedBy = "checkmate", playedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
     }
 
     private fun shot(name: String) {
@@ -77,9 +90,19 @@ class AppSmokeTest {
 
         click("R·A·D·A·R"); waitText("five sweeps"); shot("02_method"); back()
 
+        // Learning Path: lesson cards, practice with hints, explanation
+        click("Learning Path"); waitText("Your coach's plan"); shot("02a_path")
+        click("Start lesson 1"); waitText("Lesson card 1"); shot("02b_lesson_card")
+        click("Next ▶"); click("Next ▶"); click("Next ▶"); waitText("Practise (8)"); shot("02c_lesson_card4")
+        click("Practise (8)"); waitText("Question 1", 60_000); shot("02d_practice")
+        click("Need a hint"); shot("02e_hint")
+        click("I don't know"); waitText("Learn from it"); shot("02f_explanation")
+        back(); back()
+
         scrollTo("3-Second Scan"); click("3-Second Scan")
-        waitText("MEMORISE"); shot("03_scan_show")
-        waitText("QUESTION", 90_000); shot("04_scan_quiz")
+        waitText("QUESTION", 90_000); shot("03_scan_learn")
+        click("Need a hint"); shot("04_scan_hint")
+        click("Blind (from memory)"); waitText("MEMORISE", 60_000); shot("04b_scan_blind")
         back()
 
         scrollTo("Thought Funnel"); click("Thought Funnel")
@@ -95,6 +118,9 @@ class AppSmokeTest {
         click("Core Tactics I"); waitText("to move", 30_000); Thread.sleep(800); shot("11_woodpecker_run"); back(); back()
 
         scrollTo("5+3 Tournament"); click("5+3 Tournament"); waitText("Arena"); shot("12_lobby")
+        scrollTo("checkmate"); click("checkmate"); waitText("Replay your game", 180_000); shot("12a_replay_start")
+        click("Jump to my next mistake"); shot("12b_replay_mistake")
+        back(); scrollTo("Start arena")
         click("Start arena"); waitText("R1"); shot("13_arena")
         click("Play"); waitText("You", 30_000); Thread.sleep(4000); shot("14_game"); back(); compose.waitForIdle(); shot("15_resign_dialog")
         compose.onAllNodesWithText("Resign").onLast().performClick(); waitText("Thought Audit", 30_000); shot("16_game_over")

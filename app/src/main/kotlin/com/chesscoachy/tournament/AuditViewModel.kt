@@ -57,6 +57,15 @@ data class AuditState(
     val llmAvailable: Boolean = false,
     val llmText: String? = null,
     val error: String? = null,
+    /** Full game for ◀ ▶ replay: index 0 = start, index i = after ply i-1. */
+    val line: List<com.chesscoachy.common.LinePos> = emptyList(),
+    val navIndex: Int = 0,
+    /** Engine best move in the position at each line index. */
+    val bestAt: List<Mv?> = emptyList(),
+    val whiteEval: List<Int> = emptyList(),
+    /** Coach comment for the move that LEADS to line index i (keyed by i). */
+    val comments: Map<Int, String> = emptyMap(),
+    val userColor: PColor = PColor.WHITE,
 )
 
 @HiltViewModel
@@ -127,6 +136,36 @@ class AuditViewModel @Inject constructor(
         }
         val accuracy = if (accs.isEmpty()) null else accs.average()
 
+        // Tags and comments for the ◀ ▶ replay.
+        val lossByPly = losses.associate { it.first to it.second }
+        val bestAt = fens.indices.map { i -> analyses[i]?.best?.move?.let(Mv::fromUci) }
+        val tagFor: (Int) -> com.chesscoachy.common.MoveTag? = { ply ->
+            lossByPly[ply]?.let { wl ->
+                when {
+                    wl >= 20 -> com.chesscoachy.common.MoveTag.BLUNDER
+                    wl >= 10 -> com.chesscoachy.common.MoveTag.MISTAKE
+                    wl >= 5 -> com.chesscoachy.common.MoveTag.INACCURACY
+                    bestAt[ply] == moves[ply] -> com.chesscoachy.common.MoveTag.BEST
+                    else -> com.chesscoachy.common.MoveTag.GOOD
+                }
+            }
+        }
+        val line = com.chesscoachy.common.Lines.build(START_FEN, moves, tagFor)
+        val comments = HashMap<Int, String>()
+        losses.forEach { (ply, wl, _) ->
+            val best = bestAt[ply]
+            val bestSan = best?.let { runCatching { Rules.san(fens[ply], it) }.getOrNull() }
+            val playedSan = runCatching { Rules.san(fens[ply], moves[ply]) }.getOrDefault("")
+            val temp = temps[ply]
+            val think = times.getOrElse(ply) { 0 }
+            comments[ply + 1] = when {
+                wl >= 5 -> "You played $playedSan (${think / 1000}s, ${temp?.label?.lowercase() ?: "?"} position) and lost ${wl.toInt()}% winning chances. Better was $bestSan (green arrow). Go back one move (◀) and look for it yourself first."
+                best == moves[ply] -> "$playedSan — the engine's top choice. Well played."
+                else -> "$playedSan — fine (${think / 1000}s). The engine slightly preferred $bestSan."
+            }
+        }
+        _s.update { it.copy(line = line, bestAt = bestAt, whiteEval = fens.indices.map { i -> scoreFor(i, PColor.WHITE) }, comments = comments, userColor = user, navIndex = 0) }
+
         val tpPlies = losses.filter { it.second >= 8.0 }.sortedByDescending { it.second }.take(3).sortedBy { it.first }
         val tps = tpPlies.mapNotNull { (ply, wl, _) ->
             val a = analyses[ply] ?: return@mapNotNull null
@@ -172,7 +211,15 @@ class AuditViewModel @Inject constructor(
         if (sinks > 0) repo.record(Module.TOURNAMENT, "sinks:${g.id}", false, 0, com.chesscoachy.data.srs.Blindspot.TIME_SINK)
     }
 
-    fun select(i: Int) = _s.update { it.copy(selected = i, llmText = null) }
+    fun select(i: Int) = _s.update { st -> st.copy(selected = i, llmText = null, navIndex = st.turningPoints.getOrNull(i)?.ply ?: st.navIndex) }
+
+    fun nav(i: Int) = _s.update { it.copy(navIndex = i.coerceIn(0, (it.line.size - 1).coerceAtLeast(0))) }
+
+    /** Jump to the position before your next mistake (?! ? ??) after the current index. */
+    fun nextMistake() = _s.update { st ->
+        val next = st.line.indices.firstOrNull { i -> i > st.navIndex + 1 && st.line[i].tag?.let { t -> t.ordinal >= com.chesscoachy.common.MoveTag.INACCURACY.ordinal } == true }
+        if (next == null) st else st.copy(navIndex = next - 1)
+    }
 
     fun askLlm() {
         val s = _s.value

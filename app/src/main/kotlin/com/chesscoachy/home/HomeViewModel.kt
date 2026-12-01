@@ -29,12 +29,14 @@ data class HomeState(
     val activeDays: Int = 0,
     val plan: List<PlanItem> = emptyList(),
     val ratings: List<RatingPoint> = emptyList(),
+    val learn: com.chesscoachy.data.settings.LearnProgress = com.chesscoachy.data.settings.LearnProgress(),
 )
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repo: TrainingRepository,
     private val settingsRepo: SettingsRepository,
+    private val learnRepo: com.chesscoachy.data.settings.LearnRepository,
 ) : ViewModel() {
     private val top = MutableStateFlow<List<Pair<Blindspot, Int>>>(emptyList())
 
@@ -47,13 +49,19 @@ class HomeViewModel @Inject constructor(
         repo.moduleStats(),
         repo.activeDays(),
         top,
-        repo.ratingHistory(),
-    ) { (s, due, blind), stats, days, topBs, ratings ->
-        HomeState(s, due, blind, stats, days, plan(due, topBs.firstOrNull()?.first), ratings)
+        combine(repo.ratingHistory(), learnRepo.progress) { r, l -> r to l },
+    ) { (s, due, blind), stats, days, topBs, (ratings, learn) ->
+        HomeState(s, due, blind, stats, days, plan(due, topBs.firstOrNull()?.first, learn), ratings, learn)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
 
-    private fun plan(due: Int, top: Blindspot?): List<PlanItem> {
-        val items = mutableListOf(PlanItem("Warm-up: 3-Second Scan", "5 positions. Read the board's story before you calculate.", Routes.SCAN, 5))
+    private fun plan(due: Int, top: Blindspot?, learn: com.chesscoachy.data.settings.LearnProgress): List<PlanItem> {
+        val items = mutableListOf<PlanItem>()
+        val pathDone = com.chesscoachy.learn.Curriculum.lessons.all { it.id in learn.completed }
+        if (!pathDone) {
+            val cur = with(com.chesscoachy.learn.Curriculum) { lessons.firstOrNull { it.id !in learn.completed } ?: lessons.first() }
+            items += PlanItem("Lesson: ${cur.title}", "Your next step on the Learning Path. ${cur.goal}", Routes.lesson(cur.id), 10)
+        }
+        items += PlanItem("Warm-up: Scan (Learn mode)", "3 positions. Ask the 4 questions a 2000 asks every move.", Routes.SCAN, 5)
         if (due > 0) items += PlanItem("Blindspot Review", "$due position(s) you missed are due today.", Routes.REVIEW, 5)
         items += when (top) {
             Blindspot.IGNORED_THREAT, Blindspot.NO_BLUNDER_CHECK, Blindspot.CALCULATION ->

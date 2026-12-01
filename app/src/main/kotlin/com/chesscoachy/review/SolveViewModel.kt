@@ -59,6 +59,10 @@ data class SolveState(
     val finished: Boolean = false,
     val ratingDelta: Int? = null,
     val busy: Boolean = false,
+    val hints: List<com.chesscoachy.common.Hint> = emptyList(),
+    val hintsUsed: Int = 0,
+    val replay: List<com.chesscoachy.common.LinePos> = emptyList(),
+    val replayIndex: Int = 0,
 ) {
     val item: SolveItem? get() = queue.getOrNull(index)
 }
@@ -77,6 +81,14 @@ class SolveViewModel @Inject constructor(
     private var started = 0L
     private var timer: Job? = null
     private var failed = false
+    private var assisted = false
+
+    private fun hintsFor(ses: PuzzleSession, item: SolveItem) =
+        ses.expected?.let { com.chesscoachy.common.PuzzleHints.forMove(ses.fen, it, item.explanation.split(", ", " ")) } ?: emptyList()
+
+    fun hint() { assisted = true; _s.update { it.copy(hintsUsed = (it.hintsUsed + 1).coerceAtMost(it.hints.size)) } }
+
+    fun replayTo(i: Int) = _s.update { it.copy(replayIndex = i.coerceIn(0, (it.replay.size - 1).coerceAtLeast(0))) }
 
     fun startReview(blindspot: Blindspot? = null) = viewModelScope.launch {
         val cards = if (blindspot == null) repo.dueCards(30) else repo.cardsFor(blindspot)
@@ -103,9 +115,11 @@ class SolveViewModel @Inject constructor(
 
     private fun load(i: Int) {
         val item = _s.value.queue.getOrNull(i) ?: run { _s.update { it.copy(finished = true) }; return }
-        session = PuzzleSession(item.fen, item.solution)
+        val ses = PuzzleSession(item.fen, item.solution)
+        session = ses
         failed = false
-        _s.update { it.copy(index = i, fen = item.fenBeforeSetup ?: item.fen, orientation = Rules.sideToMove(item.fen), lastMove = null, interactive = false, feedback = null, status = null, hint = null, ratingDelta = null) }
+        assisted = false
+        _s.update { it.copy(hints = hintsFor(ses, item), hintsUsed = 0, replay = emptyList(), index = i, fen = item.fenBeforeSetup ?: item.fen, orientation = Rules.sideToMove(item.fen), lastMove = null, interactive = false, feedback = null, status = null, hint = null, ratingDelta = null) }
         viewModelScope.launch {
             if (item.fenBeforeSetup != null) delay(450)
             _s.update { it.copy(fen = item.fen, lastMove = item.setupMove, interactive = true) }
@@ -125,7 +139,7 @@ class SolveViewModel @Inject constructor(
                 if (o.solved) finish() else viewModelScope.launch {
                     _s.update { it.copy(interactive = false) }
                     delay(300); ses.applyReply()
-                    _s.update { it.copy(fen = ses.fen, lastMove = ses.lastMove, interactive = true) }
+                    _s.update { it.copy(fen = ses.fen, lastMove = ses.lastMove, interactive = true, hints = hintsFor(ses, item), hintsUsed = 0) }
                 }
             }
             is PuzzleSession.Outcome.Wrong -> {
@@ -159,10 +173,13 @@ class SolveViewModel @Inject constructor(
         val s = _s.value
         val item = s.item ?: return
         val t = System.currentTimeMillis() - started
-        val ok = !failed
+        val ok = !failed && !assisted
+        val replay = if (item.fenBeforeSetup != null && item.setupMove != null)
+            com.chesscoachy.common.Lines.build(item.fenBeforeSetup, listOf(item.setupMove) + item.solution)
+        else com.chesscoachy.common.Lines.build(item.fen, item.solution)
         _s.update {
-            it.copy(interactive = false, status = ok, solved = it.solved + if (ok) 1 else 0,
-                feedback = (if (ok) "✓ ${t / 1000.0}s" + if (altAccepted) " (engine-approved alternative)" else "" else "Remember: ${item.blindspot.fix}") +
+            it.copy(interactive = false, status = ok, solved = it.solved + if (ok) 1 else 0, replay = replay, replayIndex = if (item.setupMove != null) 1 else 0,
+                feedback = (if (!failed && assisted) "Solved with hints — it will come back for review. Replay the line with ◀ ▶." else if (ok) "✓ ${t / 1000.0}s" + if (altAccepted) " (engine-approved alternative)" else "" else "Remember: ${item.blindspot.fix}") +
                     if (item.explanation.isNotBlank() && s.mode == "review") "\n${item.explanation}" else "")
         }
         viewModelScope.launch {

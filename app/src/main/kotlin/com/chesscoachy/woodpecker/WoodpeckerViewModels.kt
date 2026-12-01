@@ -73,6 +73,10 @@ data class RunState(
     val doneThisCycle: Int = 0,
     val cycleComplete: Boolean = false,
     val interactive: Boolean = false,
+    val hints: List<com.chesscoachy.common.Hint> = emptyList(),
+    val hintsUsed: Int = 0,
+    val replay: List<com.chesscoachy.common.LinePos> = emptyList(),
+    val replayIndex: Int = 0,
 )
 
 @HiltViewModel
@@ -86,6 +90,13 @@ class WoodpeckerRunViewModel @Inject constructor(
     private var started = 0L
     private var timer: Job? = null
     private var failed = false
+    private var assisted = false
+
+    private fun hintsFor(ses: PuzzleSession, p: Puzzle) = ses.expected?.let { com.chesscoachy.common.PuzzleHints.forMove(ses.fen, it, p.themes) } ?: emptyList()
+
+    fun hint() = _s.update { it.copy(hintsUsed = (it.hintsUsed + 1).coerceAtMost(it.hints.size)) }.also { assisted = true }
+
+    fun replayTo(i: Int) = _s.update { it.copy(replayIndex = i.coerceIn(0, (it.replay.size - 1).coerceAtLeast(0))) }
 
     fun open(setId: String) = viewModelScope.launch {
         val set = content.woodpeckerSets().firstOrNull { it.id == setId } ?: return@launch
@@ -101,9 +112,12 @@ class WoodpeckerRunViewModel @Inject constructor(
     private fun load(i: Int) {
         val set = _s.value.set ?: return
         val p = set.puzzles.getOrNull(i) ?: run { _s.update { it.copy(cycleComplete = true) }; return }
-        session = PuzzleSession(p.startFen, p.solution)
+        val ses = PuzzleSession(p.startFen, p.solution)
+        session = ses
         failed = false
-        _s.update { it.copy(index = i, puzzle = p, fen = p.fen, orientation = Rules.sideToMove(p.startFen), lastMove = null, feedback = null, status = null, hint = null, interactive = false, elapsedMs = 0) }
+        assisted = false
+        _s.update { it.copy(index = i, puzzle = p, fen = p.fen, orientation = Rules.sideToMove(p.startFen), lastMove = null, feedback = null, status = null, hint = null, interactive = false, elapsedMs = 0,
+            hints = hintsFor(ses, p), hintsUsed = 0, replay = emptyList()) }
         viewModelScope.launch {
             delay(450)
             _s.update { it.copy(fen = p.startFen, lastMove = p.setupMove, interactive = true) }
@@ -122,7 +136,8 @@ class WoodpeckerRunViewModel @Inject constructor(
                 if (o.solved) finish() else viewModelScope.launch {
                     _s.update { it.copy(interactive = false) }
                     delay(300); ses.applyReply()
-                    _s.update { it.copy(fen = ses.fen, lastMove = ses.lastMove, interactive = true) }
+                    val pz = _s.value.puzzle
+                    _s.update { it.copy(fen = ses.fen, lastMove = ses.lastMove, interactive = true, hints = if (pz != null) hintsFor(ses, pz) else emptyList(), hintsUsed = 0) }
                 }
             }
             is PuzzleSession.Outcome.Wrong -> {
@@ -139,12 +154,14 @@ class WoodpeckerRunViewModel @Inject constructor(
         val p = s.puzzle ?: return
         val set = s.set ?: return
         val t = System.currentTimeMillis() - started
-        val ok = !failed
+        val ok = !failed && !assisted
         val fast = t <= s.targetMs
         _s.update {
             it.copy(
                 interactive = false, status = ok,
+                replay = com.chesscoachy.common.Lines.build(p.fen, p.moves.map(Mv::fromUci)), replayIndex = 1,
                 feedback = when {
+                    !failed && assisted -> "Solved with hints — it counts as a miss so the pattern comes back. Replay it with ◀ ▶."
                     ok && fast -> "✓ ${t / 1000.0}s — under the ${s.targetMs / 1000}s target"
                     ok -> "✓ but ${t / 1000.0}s — target ${s.targetMs / 1000}s. Again next cycle, faster."
                     else -> "Pattern: ${p.themes.filter { th -> th !in setOf("short", "long", "middlegame", "endgame", "crushing", "advantage", "oneMove", "veryLong") }.joinToString()}"

@@ -30,6 +30,7 @@ import com.chesscoachy.common.ProgressLine
 import com.chesscoachy.common.ScreenScaffold
 import com.chesscoachy.common.SectionCard
 import com.chesscoachy.ui.board.BoardOverlay
+import com.chesscoachy.common.overlayUpTo
 import com.chesscoachy.ui.board.ChessBoard
 import com.chesscoachy.ui.theme.Coach
 
@@ -85,12 +86,16 @@ fun WoodpeckerRunScreen(setId: String, onBack: () -> Unit, vm: WoodpeckerRunView
                 Text("#${s.index + 1} · ${s.orientation.label} to move · ${s.puzzle?.rating ?: ""}", style = MaterialTheme.typography.labelLarge)
             }
             ProgressLine((s.elapsedMs / s.targetMs.toFloat()).coerceAtMost(1f), color = if (s.elapsedMs <= s.targetMs) Coach.Good else Coach.Bad)
+            val replaying = s.status != null && !s.interactive && s.replay.isNotEmpty()
             if (s.fen.isNotEmpty()) ChessBoard(
-                fen = s.fen, orientation = s.orientation, lastMove = s.lastMove, interactive = s.interactive,
-                overlay = s.hint?.let { BoardOverlay.arrow(it, Coach.Golden) } ?: BoardOverlay.EMPTY,
+                fen = if (replaying) s.replay[s.replayIndex].fen else s.fen, orientation = s.orientation,
+                lastMove = if (replaying) s.replay[s.replayIndex].lastMove else s.lastMove, interactive = s.interactive,
+                overlay = if (replaying) BoardOverlay.EMPTY else (s.hint?.let { BoardOverlay.arrow(it, Coach.Golden) } ?: BoardOverlay.EMPTY) + s.hints.overlayUpTo(s.hintsUsed),
                 onMove = vm::move,
             )
+            if (replaying) com.chesscoachy.common.NavigatorBar(s.replayIndex, s.replay, vm::replayTo)
             FeedbackBanner(s.feedback, if (s.status == false) Coach.Bad else Coach.Good)
+            if (s.interactive && s.status == null) com.chesscoachy.common.HintLadder(s.hints, s.hintsUsed, vm::hint, tip = if (s.cycle == 1) "Ask in order: Checks? Captures? Threats? Then look for the pattern (fork, pin, mate…). Speed comes from recognising patterns, so learn each one well in cycle 1." else null)
             if (s.status != null && !s.interactive) Button(onClick = vm::next) { Text("Next pattern") }
             Spacer(Modifier.height(24.dp))
         }

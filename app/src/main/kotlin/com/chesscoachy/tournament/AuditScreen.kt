@@ -15,6 +15,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import com.chesscoachy.common.NavigatorBar
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +54,7 @@ fun AuditScreen(gameId: Long, onBack: () -> Unit, vm: AuditViewModel = hiltViewM
                 return@Column
             }
             s.error?.let { Text("Audit failed: $it", color = Coach.Bad) }
+            if (s.line.size > 1) GameReplay(s, vm)
             SectionCard {
                 Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
                     BigStat(s.accuracy?.let { "${it.toInt()}%" } ?: "–", "accuracy")
@@ -135,4 +137,45 @@ fun AuditScreen(gameId: Long, onBack: () -> Unit, vm: AuditViewModel = hiltViewM
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+@Composable
+private fun GameReplay(s: AuditState, vm: AuditViewModel) {
+    val i = s.navIndex.coerceIn(0, s.line.lastIndex)
+    val pos = s.line[i]
+    val next = s.line.getOrNull(i + 1)
+    val best = s.bestAt.getOrNull(i)
+    val userToMove = Rules.sideToMove(pos.fen) == s.userColor
+    val nextIsMistake = next?.tag?.let { it.ordinal >= com.chesscoachy.common.MoveTag.INACCURACY.ordinal } == true
+    val arrows = buildList {
+        if (userToMove && best != null && next != null) add(Arrow(best.from, best.to, Coach.Good))
+        if (nextIsMistake && next?.lastMove != null) add(Arrow(next.lastMove.from, next.lastMove.to, Coach.Bad, dashed = true))
+    }
+    SectionCard {
+        Text("Replay your game", style = MaterialTheme.typography.titleMedium)
+        Text("◀ ▶ step through every move. Coloured moves are your mistakes. On your turns: green = engine's best, red dashed = what you played (if it was a mistake).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val ev = s.whiteEval.getOrNull(i)
+        if (ev != null) Pill("Eval ${com.chesscoachy.chess.EvalMath.formatCp(ev, null)}", Coach.Calm)
+        Text(if (userToMove) "Your move here" else "Opponent to move", style = MaterialTheme.typography.labelLarge)
+    }
+    ChessBoard(fen = pos.fen, orientation = s.userColor, lastMove = pos.lastMove, interactive = false, overlay = BoardOverlay(arrows = arrows))
+    NavigatorBar(i, s.line, vm::nav)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = vm::nextMistake) { Text("⏭ Jump to my next mistake") }
+    }
+    s.comments[i]?.let { c ->
+        SectionCard(color = (pos.tag?.color ?: Coach.Calm).copy(alpha = 0.12f)) {
+            Text((pos.tag?.label?.let { "$it · " } ?: "") + pos.label, style = MaterialTheme.typography.titleSmall, color = pos.tag?.color ?: MaterialTheme.colorScheme.onSurface)
+            Text(c, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    if (nextIsMistake && userToMove) {
+        SectionCard(color = Coach.Tense.copy(alpha = 0.12f)) {
+            Text("🧠 Your turn to think", style = MaterialTheme.typography.titleSmall, color = Coach.Tense)
+            Text("In the game you played ${next?.san} here — a ${next?.tag?.label?.lowercase()}. Before pressing ▶, run RADAR: what did they threaten? What's loose? What are your checks and captures? Then compare with the green arrow.", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    com.chesscoachy.common.MoveList(s.line, i, vm::nav)
 }

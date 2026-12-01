@@ -113,6 +113,10 @@ data class TrapState(
     val speedTotalMs: Long = 0,
     val speedFails: Int = 0,
     val hint: Mv? = null,
+    val hints: List<com.chesscoachy.common.Hint> = emptyList(),
+    val hintsUsed: Int = 0,
+    val replay: List<com.chesscoachy.common.LinePos> = emptyList(),
+    val replayIndex: Int = 0,
 )
 
 @HiltViewModel
@@ -126,19 +130,32 @@ class TrapsViewModel @Inject constructor(
     private var moveStart = 0L
     private var timer: Job? = null
     private var failed = false
+    private var fullLine: List<Mv> = emptyList()
 
     init { viewModelScope.launch { _s.update { it.copy(traps = content.traps()) } } }
+
+    private fun trapHints(trap: Trap, ses: PuzzleSession): List<com.chesscoachy.common.Hint> {
+        val exp = ses.expected ?: return emptyList()
+        val base = com.chesscoachy.common.PuzzleHints.forMove(ses.fen, exp)
+        return listOf(com.chesscoachy.common.Hint("Principle: ${trap.principle}")) + base.drop(1)
+    }
+
+    fun hint() { failed = true; _s.update { it.copy(hintsUsed = (it.hintsUsed + 1).coerceAtMost(it.hints.size)) } }
+
+    fun replayTo(i: Int) = _s.update { it.copy(replayIndex = i.coerceIn(0, (it.replay.size - 1).coerceAtLeast(0))) }
 
     fun start(trap: Trap, speedRun: Boolean = false, index: Int = 0) {
         val setup = Rules.parseSanLine(START_FEN, trap.setup) ?: return
         val fen = Rules.playAll(START_FEN, setup) ?: return
         var cur = fen
         val line = trap.punish.mapNotNull { san -> Rules.parseSan(cur, san)?.also { cur = Rules.play(cur, it)!! } }
-        session = PuzzleSession(fen, line)
+        val ses = PuzzleSession(fen, line)
+        session = ses
         failed = false
+        fullLine = setup + line
         _s.update {
             it.copy(current = trap, fen = fen, orientation = Rules.sideToMove(fen), lastMove = setup.lastOrNull(), feedback = "They played ${trap.mistake}", success = null,
-                finished = false, speedRun = speedRun, speedIndex = index, hint = null,
+                finished = false, speedRun = speedRun, speedIndex = index, hint = null, hints = trapHints(trap, ses), hintsUsed = 0, replay = emptyList(),
                 speedTotalMs = if (speedRun && index == 0) 0 else it.speedTotalMs, speedFails = if (speedRun && index == 0) 0 else it.speedFails)
         }
         startTimer()
@@ -159,7 +176,9 @@ class TrapsViewModel @Inject constructor(
             is PuzzleSession.Outcome.Correct -> {
                 _s.update { it.copy(fen = ses.fen, lastMove = mv, speedTotalMs = it.speedTotalMs + t, hint = null, feedback = if (t <= 5000) "✓ ${t / 1000.0}s" else "✓ but slow: ${t / 1000.0}s (target 5 s)") }
                 if (o.solved) finish(true) else viewModelScope.launch {
-                    delay(350); ses.applyReply(); _s.update { it.copy(fen = ses.fen, lastMove = ses.lastMove) }; startTimer()
+                    delay(350); ses.applyReply()
+                    val tr = _s.value.current
+                    _s.update { it.copy(fen = ses.fen, lastMove = ses.lastMove, hints = if (tr != null) trapHints(tr, ses) else emptyList(), hintsUsed = 0) }; startTimer()
                 }
             }
             is PuzzleSession.Outcome.Wrong -> {
@@ -174,7 +193,8 @@ class TrapsViewModel @Inject constructor(
         timer?.cancel()
         val trap = _s.value.current ?: return
         val ok = solved && !failed
-        _s.update { it.copy(finished = true, success = ok, speedFails = it.speedFails + if (ok) 0 else 1, feedback = if (ok) "Punished! ${trap.idea}" else "Line complete. ${trap.idea}") }
+        val replay = com.chesscoachy.common.Lines.build(START_FEN, fullLine)
+        _s.update { it.copy(replay = replay, replayIndex = replay.lastIndex, finished = true, success = ok, speedFails = it.speedFails + if (ok) 0 else 1, feedback = if (ok) "Punished! ${trap.idea}" else "Line complete. ${trap.idea}") }
         viewModelScope.launch {
             repo.record(Module.TRAP, trap.id, ok, _s.value.speedTotalMs, if (ok) null else Blindspot.OPENING_TRAP)
             if (!ok) {

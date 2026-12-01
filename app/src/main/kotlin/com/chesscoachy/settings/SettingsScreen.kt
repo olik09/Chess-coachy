@@ -40,7 +40,9 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(private val repo: SettingsRepository) : ViewModel() {
+class SettingsViewModel @Inject constructor(private val repo: SettingsRepository, private val learn: com.chesscoachy.data.settings.LearnRepository) : ViewModel() {
+    val learnState = learn.progress.stateIn(viewModelScope, SharingStarted.Eagerly, com.chesscoachy.data.settings.LearnProgress())
+    fun unlockAll(b: Boolean) = viewModelScope.launch { learn.setUnlockAll(b) }
     val state = repo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, CoachSettings())
     fun rating(r: Int) = viewModelScope.launch { repo.setRating(r) }
     fun target(r: Int) = viewModelScope.launch { repo.setTarget(r) }
@@ -53,6 +55,7 @@ class SettingsViewModel @Inject constructor(private val repo: SettingsRepository
 @Composable
 fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
+    val learn by vm.learnState.collectAsStateWithLifecycle()
     var keyText by remember { mutableStateOf("") }
     var model by remember(s.llmModel) { mutableStateOf(s.llmModel) }
     ScreenScaffold("Settings", onBack) { pad ->
@@ -73,6 +76,15 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                         Text("Thermometer, time-budget and turning-point warnings. Turn off for 'real tournament' conditions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = s.coachHintsInGames, onCheckedChange = vm::hints)
+                }
+            }
+            SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Unlock the whole Learning Path", style = MaterialTheme.typography.titleMedium)
+                        Text("Lessons normally unlock in order. Turn on only if you already master the early skills.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = learn.unlockAll, onCheckedChange = vm::unlockAll)
                 }
             }
             SectionCard {

@@ -9,6 +9,8 @@ import androidx.navigation.navArgument
 import com.chesscoachy.funnel.FunnelScreen
 import com.chesscoachy.home.HomeScreen
 import com.chesscoachy.home.ProgressScreen
+import com.chesscoachy.learn.LessonScreen
+import com.chesscoachy.learn.PathScreen
 import com.chesscoachy.method.MethodScreen
 import com.chesscoachy.review.DailyScreen
 import com.chesscoachy.review.ReviewScreen
@@ -26,7 +28,10 @@ import com.chesscoachy.woodpecker.WoodpeckerScreen
 object Routes {
     const val HOME = "home"
     const val METHOD = "method"
-    const val SCAN = "scan"
+    const val SCAN = "scan/learn"
+    const val PATH = "path"
+    fun scan(mode: String) = "scan/$mode"
+    fun lesson(id: String) = "lesson/$id"
     const val FUNNEL = "funnel"
     const val STRUCTURES = "structures"
     const val TRAPS = "traps"
@@ -49,7 +54,15 @@ fun CoachyNavHost() {
     NavHost(nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) { HomeScreen(onNavigate = { nav.navigate(it) }) }
         composable(Routes.METHOD) { MethodScreen(back) }
-        composable(Routes.SCAN) { ScanScreen(back) }
+        composable("scan/{mode}", arguments = listOf(navArgument("mode") { type = NavType.StringType })) {
+            ScanScreen(back, mode = it.arguments?.getString("mode") ?: "learn")
+        }
+        composable(Routes.PATH) { PathScreen(back, onLesson = { id -> nav.navigate(Routes.lesson(id)) }) }
+        composable("lesson/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
+            LessonScreen(it.arguments?.getString("id").orEmpty(), back, onOpen = { route ->
+                if (route.startsWith("lesson/")) nav.navigate(route) { popUpTo(Routes.PATH) } else nav.navigate(route)
+            })
+        }
         composable(Routes.FUNNEL) { FunnelScreen(back) }
         composable(Routes.STRUCTURES) { StructuresScreen(back, onOpen = { nav.navigate(Routes.structure(it)) }, onTraps = { nav.navigate(Routes.TRAPS) }) }
         composable("structure/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {

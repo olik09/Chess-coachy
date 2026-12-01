@@ -111,6 +111,36 @@ data class PositionReport(
     val temperatureReasons: List<String>,
 ) {
     fun looseOf(color: PColor) = loose.filter { it.color == color }
+
+    /**
+     * Loose pieces that matter for teaching: excludes pawns, and pieces still on their starting
+     * square that nothing attacks (an undeveloped corner rook is technically loose, but noise).
+     */
+    val practicalLoose: List<PieceTag>
+        get() {
+            val attacked = enPrise.map { it.piece.square }.toSet()
+            return loose.filter { t ->
+                t.kind != PKind.PAWN && !(isHomeSquare(t) && t.square !in attacked && !isAttackedBy(t))
+            }
+        }
+
+    private fun isAttackedBy(t: PieceTag): Boolean {
+        val b = com.chesscoachy.chess.Pos.fromFen(fen).board
+        return Attacks.isAttacked(b, t.square, t.color.opposite)
+    }
+
+    private fun isHomeSquare(t: PieceTag): Boolean {
+        val back = if (t.color == PColor.WHITE) 0 else 7
+        if (Sq.rank(t.square) != back) return false
+        val f = Sq.file(t.square)
+        return when (t.kind) {
+            PKind.ROOK -> f == 0 || f == 7
+            PKind.KNIGHT -> f == 1 || f == 6
+            PKind.BISHOP -> f == 2 || f == 5
+            PKind.QUEEN -> f == 3
+            else -> false
+        }
+    }
     fun enPriseOf(color: PColor) = enPrise.filter { it.piece.color == color }
     val forcingMoves: List<Candidate> get() = (checks + captures + threats).distinctBy { it.mv }
 }

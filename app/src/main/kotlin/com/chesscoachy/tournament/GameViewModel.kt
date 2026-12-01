@@ -51,6 +51,7 @@ data class GameUi(
     val gameId: Long? = null,
     val hints: Boolean = true,
     val ratingDelta: Int? = null,
+    val moves: List<Mv> = emptyList(),
 )
 
 @HiltViewModel
@@ -134,7 +135,7 @@ class GameViewModel @Inject constructor(
     private fun apply(mv: Mv): Boolean {
         val rec = game.play(mv) ?: return false
         clock.press()
-        _s.update { it.copy(fen = game.fen, lastMove = mv, sanMoves = game.sanMoves(), alert = if (rec.mover == it.userColor) null else it.alert) }
+        _s.update { it.copy(fen = game.fen, lastMove = mv, sanMoves = game.sanMoves(), moves = game.history.map { h -> h.mv }, alert = if (rec.mover == it.userColor) null else it.alert) }
         checkEnd()
         return true
     }

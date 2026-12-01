@@ -21,6 +21,23 @@ Tense = Gear 2 (5–10 s), Critical = Gear 3 (15–30 s). A position counts as C
 something hangs, a king is under fire, a big tactic exists, or only one move holds (a large gap
 between Stockfish's first and second MultiPV lines).
 
+## Learning Path (start here)
+
+22 lessons in 6 stages, in the order a coach would teach them. Each lesson has teaching cards with
+annotated example boards, then a practice drill built from real game positions (pass 75% to unlock
+the next lesson):
+
+1. **See the board.** How pieces attack · counting attackers and defenders · loose pieces (LPDO)
+2. **Stop losing material.** What can be taken · what do they want (threats) · the blunder-check
+3. **Forcing moves.** Find every check · captures that win · mate in one and the back rank
+4. **Tactical patterns.** Forks · pins and skewers · discovered attacks · mating patterns
+5. **Plans without memorisation.** Worst piece · pawn breaks and golden squares · opening principles and traps
+6. **Think fast.** Thermometer · guided RADAR scan · blind 3-second scan · Thought Funnel · Woodpecker · 5+3 tournaments
+
+Every question has a "How to find it" tip, a hint ladder (where to look → which piece → the answer),
+and a "why" explanation drawn on the board. Puzzle solutions and whole games can be replayed with ◀ ▶.
+The Thought Audit colour-codes your mistakes (?! ? ??) and can jump straight to the next one.
+
 ## Modules
 
 1. **3-Second Scan.** The position is shown for a few seconds, then the pieces disappear and you answer

@@ -25,6 +25,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chesscoachy.chess.EvalMath
 import com.chesscoachy.common.FeedbackBanner
+import com.chesscoachy.common.HintLadder
+import com.chesscoachy.common.overlayUpTo
 import com.chesscoachy.common.Pill
 import com.chesscoachy.common.RadarPanel
 import com.chesscoachy.common.ScreenScaffold
@@ -51,7 +53,7 @@ fun FunnelScreen(onBack: () -> Unit, vm: FunnelViewModel = hiltViewModel()) {
                 )
                 FunnelStep.RESULT -> s.scan?.overlay() ?: BoardOverlay.EMPTY
                 else -> BoardOverlay.EMPTY
-            }
+            } + (if (s.step != FunnelStep.RESULT) s.hints.overlayUpTo(s.hintsUsed) else BoardOverlay.EMPTY)
             if (s.boardFen.isNotEmpty()) {
                 ChessBoard(
                     fen = s.boardFen,
@@ -75,7 +77,10 @@ fun FunnelScreen(onBack: () -> Unit, vm: FunnelViewModel = hiltViewModel()) {
                     Text("Step 1 · R — Opponent's intent", style = MaterialTheme.typography.titleMedium, color = Coach.Threat)
                     Text("If you did NOTHING, what would ${s.me.opposite.label} play? Tap the square their piece would land on.", style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(8.dp))
-                    if (s.threatVerdict == null) OutlinedButton(onClick = { vm.answerThreat(null) }) { Text("No real threat") }
+                    if (s.threatVerdict == null) {
+                        OutlinedButton(onClick = { vm.answerThreat(null) }) { Text("No real threat") }
+                        HintLadder(s.hints, s.hintsUsed, vm::hint, Modifier.padding(top = 8.dp))
+                    }
                     FeedbackBanner(s.threatVerdict, if (s.threatCorrect == true) Coach.Good else Coach.Bad)
                     if (s.threatVerdict != null) Button(onClick = vm::toCandidates, modifier = Modifier.padding(top = 8.dp)) { Text("Next: candidates →") }
                 }
@@ -92,12 +97,14 @@ fun FunnelScreen(onBack: () -> Unit, vm: FunnelViewModel = hiltViewModel()) {
                         }
                     }
                     FeedbackBanner(s.nudge, Coach.Tense)
+                    HintLadder(s.hints, s.hintsUsed, vm::hint, Modifier.padding(top = 8.dp), tip = "A candidate is a move worth checking. Take: your checks, captures that win material, moves that create a threat, and one move that improves your worst piece.")
                     Button(onClick = vm::testCandidates, modifier = Modifier.padding(top = 8.dp)) { Text("Test my candidates →") }
                 }
                 FunnelStep.REFUTE -> SectionCard {
                     val c = s.candidates.getOrNull(s.refuteIndex)
                     Text("Step 3 · R — Refute yourself (${s.refuteIndex + 1}/${s.candidates.size})", style = MaterialTheme.typography.titleMedium, color = Coach.Worst)
                     Text("You played ${c?.san}. Now switch sides: play ${s.me.opposite.label}'s BEST reply.", style = MaterialTheme.typography.bodyMedium)
+                    if (s.refuteMessage == null) HintLadder(s.hints, s.hintsUsed, vm::hint, Modifier.padding(top = 8.dp))
                     FeedbackBanner(s.refuteMessage, if (c?.replyCorrect == true) Coach.Good else Coach.Bad)
                     if (s.refuteMessage != null) Button(onClick = vm::nextRefute, modifier = Modifier.padding(top = 8.dp)) {
                         Text(if (s.refuteIndex + 1 < s.candidates.size) "Next candidate →" else "Compare & decide →")
