@@ -41,7 +41,7 @@ import com.chesscoachy.ui.board.ChessBoard
 import com.chesscoachy.ui.theme.Coach
 
 @Composable
-fun ScanScreen(onBack: () -> Unit, mode: String = "learn", vm: ScanViewModel = hiltViewModel()) {
+fun ScanScreen(onBack: () -> Unit, mode: String = "learn", onAnalyze: (String) -> Unit = {}, vm: ScanViewModel = hiltViewModel()) {
     LaunchedEffect(mode) { vm.setMode(mode != "blind") }
     val s by vm.state.collectAsStateWithLifecycle()
     ScreenScaffold(if (s.learn) "Scan · Learn mode" else "3-Second Scan", onBack, subtitle = "Positions ${s.positions} · ${s.correctTotal}/${s.questionTotal} correct") { pad ->
@@ -138,6 +138,7 @@ fun ScanScreen(onBack: () -> Unit, mode: String = "learn", vm: ScanViewModel = h
                         if (s.phase == ScanPhase.REVEAL) Button(onClick = vm::startPlay, modifier = Modifier.weight(1f)) { Text("Find the best move") }
                         OutlinedButton(onClick = vm::next, modifier = Modifier.weight(1f)) { Text("Next position") }
                     }
+androidx.compose.material3.OutlinedButton(onClick = { onAnalyze(s.puzzle?.startFen ?: s.fen) }, modifier = Modifier.fillMaxWidth()) { androidx.compose.material3.Text("🔍 Analyze with Stockfish") }
                     Text("Tap a RADAR row to see it on the board:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     s.scan?.let { RadarPanel(it, focused = s.focused, onFocus = vm::focus) }
                 }

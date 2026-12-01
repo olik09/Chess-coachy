@@ -44,7 +44,7 @@ import com.chesscoachy.ui.clock.ClockFace
 import com.chesscoachy.ui.theme.Coach
 
 @Composable
-fun GameScreen(botId: String, color: String, round: Int, onBack: () -> Unit, onAudit: (Long) -> Unit, vm: GameViewModel = hiltViewModel()) {
+fun GameScreen(botId: String, color: String, round: Int, onBack: () -> Unit, onAudit: (Long) -> Unit, onAnalyze: (String) -> Unit = {}, vm: GameViewModel = hiltViewModel()) {
     LaunchedEffect(botId) { vm.start(botId, color, round) }
     val s by vm.state.collectAsStateWithLifecycle()
     var confirmResign by remember { mutableStateOf(false) }
@@ -76,6 +76,7 @@ fun GameScreen(botId: String, color: String, round: Int, onBack: () -> Unit, onA
             )
             if (s.over && replay.size > 1) {
                 com.chesscoachy.common.NavigatorBar(navIndex, replay, onIndex = { navIndex = it.coerceIn(0, replay.lastIndex) })
+androidx.compose.material3.OutlinedButton(onClick = { onAnalyze(shown?.fen ?: s.fen) }, modifier = Modifier.fillMaxWidth()) { androidx.compose.material3.Text("🔍 Analyze with Stockfish") }
                 Text("◀ ▶ step through the game. The Thought Audit marks your mistakes and shows the best moves.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

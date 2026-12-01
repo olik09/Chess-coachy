@@ -104,19 +104,56 @@ class DrillGenerator @Inject constructor(
     }
 
     /**
-     * Verdict on a capture that the static exchange count calls "winning":
-     * GOOD = the engine agrees (≥ +1.5 and within 0.6 of the best move); POISONED = it loses
-     * badly (something the capture uncovers); null = unclear, don't use it for teaching.
+     * Engine verdict on an enemy piece that "looks free" by counting. Compares like with like:
+     * the best way to CAPTURE it versus the best move that does NOT capture it.
+     *  WIN      — the best capture is ≥ 1.5 pawns better than any other move (take it!)
+     *  POISONED — every capture is ≥ 1.5 pawns WORSE than not capturing (leave it!)
+     * Anything in between is ambiguous and never used for teaching.
      */
-    internal enum class CaptureVerdict { GOOD, POISONED }
+    internal enum class TargetVerdict { WIN, POISONED }
 
-    internal suspend fun judgeCapture(fen: String, mv: Mv, bestScore: Int): CaptureVerdict? {
-        val sc = scoreOf(fen, mv) ?: return null
-        return when {
-            sc >= 150 && bestScore - sc <= 60 -> CaptureVerdict.GOOD
-            bestScore - sc >= 250 && sc <= 0 -> CaptureVerdict.POISONED
+    internal data class TargetJudgement(
+        val verdict: TargetVerdict?,
+        val bestCapture: Mv?,
+        val bestCaptureScore: Int,
+        val bestOtherScore: Int,
+        val captureScores: Map<Mv, Int>,
+    )
+
+    internal suspend fun judgeTarget(fen: String, square: Int): TargetJudgement {
+        val legal = Rules.legalMoves(fen)
+        val caps = legal.filter { it.to == square }
+        val others = legal.filter { it.to != square }
+        val capScores = caps.associateWith { scoreOf(fen, it) ?: -99999 }
+        val bestCap = capScores.maxByOrNull { it.value }
+        val other = if (others.isEmpty()) -99999 else runCatching {
+            scheduler.run { e -> e.analyze(fen, depth = 13, searchMoves = others.map { it.uci }) }.best?.score
+        }.getOrNull() ?: return TargetJudgement(null, null, 0, 0, capScores)
+        val bc = bestCap?.value ?: -99999
+        val verdict = when {
+            bestCap != null && bc >= other + 150 -> TargetVerdict.WIN
+            bestCap != null && bc <= other - 150 -> TargetVerdict.POISONED
             else -> null
         }
+        return TargetJudgement(verdict, bestCap?.key, bc, other, capScores)
+    }
+
+    /**
+     * The Recheck spelled out: after [mv], what are THEIR captures and checks, and what
+     * happens after each (engine line)? Answers "but then they take my queen!" directly.
+     */
+    private suspend fun recheck(fen: String, mv: Mv): String {
+        val after = Rules.play(fen, mv) ?: return ""
+        val replies = Rules.legalMoves(after).filter { Rules.isCapture(after, it) || Rules.givesCheck(after, it) }
+        if (replies.isEmpty()) return "After ${Rules.san(fen, mv)} they have no captures or checks."
+        val scored = replies.map { r -> r to (scoreOf(after, r) ?: -99999) }.sortedByDescending { it.second }.take(2)
+        val parts = mutableListOf<String>()
+        for ((r, _) in scored) {
+            val afterR = Rules.play(after, r) ?: continue
+            val cont = runCatching { scheduler.analyze(afterR, depth = 12).best?.pv }.getOrNull().orEmpty().take(2).map(Mv::fromUci)
+            parts += Rules.sanLine(after, listOf(r) + cont).joinToString(" ")
+        }
+        return "Recheck — their forcing replies after ${Rules.san(fen, mv)}: " + parts.joinToString("; ") + "."
     }
 
     private suspend fun poisonedQ(fen: String, me: PColor, last: Mv?, capture: Mv, bestSan: String?): DrillQ {
@@ -133,7 +170,7 @@ class DrillGenerator @Inject constructor(
                 Hint("Imagine $san played. Which file, rank or diagonal did your capturing piece just leave?"),
                 Hint("Look at their checks after $san — especially along the line your piece used to block."),
             ),
-            "Poisoned! $counting But the engine's refutation is: $refutation. Find what your capture changed — a line it opened, a piece it stopped defending, or a check it allowed. " +
+            "Poisoned! $counting But every way of taking it is worse than not taking it (engine-checked). Refutation: $refutation. Find what your capture changed — a line it opened, a piece it stopped defending, or a check it allowed. " +
                 (bestSan?.let { "The strong move was $it. " } ?: "") + "Never take 'free' material without the Recheck.",
             ov, Blindspot.NO_BLUNDER_CHECK,
             preOverlay = BoardOverlay(arrows = listOf(Arrow(capture.from, capture.to, Coach.Forcing))),
@@ -224,20 +261,19 @@ class DrillGenerator @Inject constructor(
             }
             DrillKind.HANGING -> {
                 val r = BoardAnalyzer.analyze(fen)
-                val win = r.enPriseOf(them).filter { it.gain >= 200 }
-                if (win.isEmpty()) return null
-                val t = win.first()
-                val legal = Rules.legalMoves(fen)
-                val capture = legal.filter { it.to == t.piece.square }.minByOrNull { pos[it.from]?.value ?: 0 } ?: return null
-                val b = runCatching { best(fen) }.getOrNull() ?: return null
-                val bestScore = b.best?.score ?: return null
-                val bestSan = b.bestMove?.let { runCatching { Rules.san(fen, Mv.fromUci(it)) }.getOrNull() }
-                when (judgeCapture(fen, capture, bestScore)) {
-                    // Keep the lesson mostly about real wins; poisoned ones are the minority twist.
-                    CaptureVerdict.POISONED -> if (Math.random() < 0.35) poisonedQ(fen, me, last, capture, bestSan) else null
-                    CaptureVerdict.GOOD -> {
+                val t = r.enPriseOf(them).filter { it.gain >= 200 }.firstOrNull() ?: return null
+                val j = judgeTarget(fen, t.piece.square)
+                val bestRoot = runCatching { best(fen) }.getOrNull()
+                val bestSan = bestRoot?.bestMove?.let { runCatching { Rules.san(fen, Mv.fromUci(it)) }.getOrNull() }
+                when (j.verdict) {
+                    TargetVerdict.POISONED -> if (Math.random() < 0.35) poisonedQ(fen, me, last, j.captureScores.maxBy { it.value }.key, bestSan) else null
+                    TargetVerdict.WIN -> {
+                        val cap = j.bestCapture!!
                         val (ov, txt) = Explain.attackersDefenders(fen, t.piece.square)
-                        val line = lineAfter(fen, capture)
+                        val capSan = Rules.san(fen, cap)
+                        val worse = j.captureScores.filter { it.key != cap && j.bestCaptureScore - it.value >= 150 }.keys
+                        val pieceNote = if (worse.isNotEmpty()) " Take it with the RIGHT piece: $capSan! (" + worse.joinToString { Rules.san(fen, it) } + "? wins less — " +
+                            "always ask which capture keeps the most pressure.)" else ""
                         DrillQ(
                             QType.TAP_ONE, fen, me, last,
                             "One of ${them.label}'s pieces can be WON. Tap it.",
@@ -246,8 +282,8 @@ class DrillGenerator @Inject constructor(
                                 Hint("Look at your ${t.attackers.mapNotNull { pos[it]?.kind?.label }.distinct().joinToString(" / ")} — what does it attack?"),
                                 Hint("Your attacker is ringed.", BoardOverlay(marks = t.attackers.map { SquareMark(it, Coach.Forcing, MarkStyle.RING) })),
                             ),
-                            "$txt Engine-checked: $line keeps the material and nothing backfires.",
-                            ov + BoardOverlay(arrows = listOf(Arrow(capture.from, capture.to, Coach.Good))),
+                            "$txt Stockfish: $capSan scores ${"%+.1f".format(j.bestCaptureScore / 100.0)}, the best move that doesn't take it only ${"%+.1f".format(j.bestOtherScore / 100.0)}.$pieceNote ${recheck(fen, cap)}",
+                            ov + BoardOverlay(arrows = listOf(Arrow(cap.from, cap.to, Coach.Good)) + worse.map { Arrow(it.from, it.to, Coach.Bad, dashed = true) }),
                             Blindspot.LOOSE_PIECES, squares = setOf(t.piece.square),
                         )
                     }
@@ -326,32 +362,33 @@ class DrillGenerator @Inject constructor(
             }
             DrillKind.WINNING_CAPTURE -> {
                 val r = BoardAnalyzer.analyze(fen)
-                val candidates = r.captures.filter { it.see >= 200 }.take(3)
-                if (candidates.isEmpty()) return null
-                val b = runCatching { best(fen) }.getOrNull() ?: return null
-                val bestScore = b.best?.score ?: return null
-                val verdicts = candidates.map { it to judgeCapture(fen, it.mv, bestScore) }
-                val good = verdicts.filter { it.second == CaptureVerdict.GOOD }.map { it.first }
-                val poisoned = verdicts.filter { it.second == CaptureVerdict.POISONED }.map { it.first }
-                if (good.isEmpty()) {
-                    val p0 = poisoned.firstOrNull() ?: return null
+                val targets = r.captures.filter { it.see >= 200 }.map { it.mv.to }.distinct().take(2)
+                if (targets.isEmpty()) return null
+                val judged = targets.map { it to judgeTarget(fen, it) }
+                val win = judged.firstOrNull { it.second.verdict == TargetVerdict.WIN }
+                if (win == null) {
+                    val poisoned = judged.firstOrNull { it.second.verdict == TargetVerdict.POISONED } ?: return null
                     if (Math.random() >= 0.35) return null
-                    return poisonedQ(fen, me, last, p0.mv, b.bestMove?.let { runCatching { Rules.san(fen, Mv.fromUci(it)) }.getOrNull() })
+                    val bestSan = runCatching { best(fen).bestMove?.let { Rules.san(fen, Mv.fromUci(it)) } }.getOrNull()
+                    return poisonedQ(fen, me, last, poisoned.second.captureScores.maxBy { it.value }.key, bestSan)
                 }
-                val line = lineAfter(fen, good.first().mv)
+                val j = win.second
+                // Accept every capture of that piece that is (nearly) as good as the best one.
+                val good = j.captureScores.filter { j.bestCaptureScore - it.value <= 60 }.keys
+                val worse = j.captureScores.filter { j.bestCaptureScore - it.value > 150 }.keys
+                val cap = j.bestCapture!!
                 DrillQ(
                     QType.FIND_MOVES, fen, me, last,
                     "Play a capture that WINS material.",
-                    "For each capture, count: what you take minus what you lose if they take back. Capture with your cheapest piece. Then Recheck: does the capture open a line for them?",
+                    "For each capture, count: what you take minus what you lose if they take back. Choose the capturing piece carefully. Then Recheck: what can they capture or check afterwards?",
                     listOf(
-                        Hint("The target is their ${pos[good.first().mv.to]?.kind?.label ?: "piece"}."),
-                        Hint("The target is ringed.", BoardOverlay(marks = good.map { SquareMark(it.mv.to, Coach.Bad, MarkStyle.RING) })),
+                        Hint("The target is their ${pos[win.first]?.kind?.label ?: "piece"}."),
+                        Hint("The target is ringed.", BoardOverlay(marks = listOf(SquareMark(win.first, Coach.Bad, MarkStyle.RING)))),
                     ),
-                    "Winning (engine-checked): " + good.joinToString { "${it.san} (+${it.see / 100})" } + ". Main line: $line. " +
-                        (if (poisoned.isNotEmpty()) "Looks good but FAILS: " + poisoned.joinToString { it.san } + " — it uncovers a counter-attack. " else "") +
-                        r.captures.filter { it.see < 0 }.takeIf { it.isNotEmpty() }?.let { "Losing captures: " + it.joinToString { c -> c.san } + "." }.orEmpty(),
-                    BoardOverlay(arrows = good.map { Arrow(it.mv.from, it.mv.to, Coach.Good) } + poisoned.map { Arrow(it.mv.from, it.mv.to, Coach.Bad, dashed = true) }),
-                    Blindspot.LOOSE_PIECES, moves = good.map { it.mv }.toSet(), needAll = false,
+                    "Stockfish: ${good.joinToString { Rules.san(fen, it) }} wins (${"%+.1f".format(j.bestCaptureScore / 100.0)} vs ${"%+.1f".format(j.bestOtherScore / 100.0)} without taking). " +
+                        (if (worse.isNotEmpty()) "Taking with the wrong piece (" + worse.joinToString { Rules.san(fen, it) } + "?) wins much less. " else "") + recheck(fen, cap),
+                    BoardOverlay(arrows = good.map { Arrow(it.from, it.to, Coach.Good) } + worse.map { Arrow(it.from, it.to, Coach.Bad, dashed = true) }),
+                    Blindspot.LOOSE_PIECES, moves = good.toSet(), needAll = false,
                 )
             }
             DrillKind.MATE_IN_1 -> puzzleQ(themed(setOf("mateIn1"), rating, 2) ?: return null, "Checkmate in ONE move.",

@@ -99,6 +99,9 @@ class AppSmokeTest {
         click("I don't know"); waitText("Learn from it"); shot("02f_explanation")
         back(); back()
 
+        scrollTo("Analysis board"); click("Analysis board"); waitText("Stockfish's top lines"); waitText("Eval +", 60_000); Thread.sleep(3000); shot("02g_analysis")
+        click("What do they threaten"); waitText("Line:", 60_000); shot("02h_analysis_threat"); back()
+
         scrollTo("3-Second Scan"); click("3-Second Scan")
         waitText("QUESTION", 90_000); shot("03_scan_learn")
         click("Need a hint"); shot("04_scan_hint")
@@ -119,7 +122,7 @@ class AppSmokeTest {
 
         scrollTo("5+3 Tournament"); click("5+3 Tournament"); waitText("Arena"); shot("12_lobby")
         scrollTo("checkmate"); click("checkmate"); waitText("Replay your game", 180_000); shot("12a_replay_start")
-        click("Jump to my next mistake"); shot("12b_replay_mistake")
+        click("Next mistake"); shot("12b_replay_mistake")
         back(); scrollTo("Start arena")
         click("Start arena"); waitText("R1"); shot("13_arena")
         click("Play"); waitText("You", 30_000); Thread.sleep(4000); shot("14_game"); back(); compose.waitForIdle(); shot("15_resign_dialog")

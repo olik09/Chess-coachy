@@ -1,0 +1,241 @@
+package com.chesscoachy.analysis
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.chesscoachy.chess.EvalMath
+import com.chesscoachy.chess.Mv
+import com.chesscoachy.chess.PColor
+import com.chesscoachy.chess.Rules
+import com.chesscoachy.chess.START_FEN
+import com.chesscoachy.common.LinePos
+import com.chesscoachy.common.Lines
+import com.chesscoachy.common.MoveList
+import com.chesscoachy.common.NavigatorBar
+import com.chesscoachy.common.Pill
+import com.chesscoachy.common.ScreenScaffold
+import com.chesscoachy.common.SectionCard
+import com.chesscoachy.engine.EnginePriority
+import com.chesscoachy.engine.EngineScheduler
+import com.chesscoachy.engine.PvLine
+import com.chesscoachy.engine.Threat
+import com.chesscoachy.engine.ThreatProbe
+import com.chesscoachy.ui.board.Arrow
+import com.chesscoachy.ui.board.BoardOverlay
+import com.chesscoachy.ui.board.ChessBoard
+import com.chesscoachy.ui.theme.Coach
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/** FEN <-> route-safe text. */
+object FenArg {
+    fun encode(fen: String) = fen.replace("/", "~").replace(" ", "_")
+    fun decode(s: String) = s.replace("~", "/").replace("_", " ")
+}
+
+data class AnalysisUi(
+    val startFen: String = START_FEN,
+    val moves: List<Mv> = emptyList(),
+    val line: List<LinePos> = listOf(LinePos(START_FEN)),
+    val index: Int = 0,
+    val lines: List<PvLine> = emptyList(),
+    val depth: Int = 0,
+    val thinking: Boolean = false,
+    val orientation: PColor = PColor.WHITE,
+    val showArrows: Boolean = true,
+    val threat: Threat? = null,
+    val threatBusy: Boolean = false,
+) {
+    val fen: String get() = line.getOrNull(index)?.fen ?: startFen
+}
+
+/**
+ * Live Stockfish analysis: the real engine searches the current position continuously
+ * (deeper and deeper, top 3 lines) and restarts whenever the position changes.
+ */
+@HiltViewModel
+class AnalysisViewModel @Inject constructor(
+    private val scheduler: EngineScheduler,
+    private val threatProbe: ThreatProbe,
+) : ViewModel() {
+    private val _s = MutableStateFlow(AnalysisUi())
+    val state: StateFlow<AnalysisUi> = _s
+    private var job: Job? = null
+    private var started = false
+
+    fun start(fen: String) {
+        if (started) return
+        started = true
+        val ok = runCatching { Rules.legalMoves(fen) }.isSuccess
+        val f = if (ok) fen else START_FEN
+        _s.value = AnalysisUi(startFen = f, line = listOf(LinePos(f)), orientation = Rules.sideToMove(f))
+        analyse()
+    }
+
+    private fun analyse() {
+        job?.cancel()
+        val fen = _s.value.fen
+        _s.update { it.copy(lines = emptyList(), depth = 0, thinking = true, threat = null) }
+        if (Rules.legalMoves(fen).isEmpty()) { _s.update { it.copy(thinking = false) }; return }
+        job = viewModelScope.launch {
+            runCatching {
+                scheduler.run(EnginePriority.COACH) { e ->
+                    e.analyze(fen, depth = 26, multiPv = 3) { a ->
+                        _s.update { st -> if (st.fen == fen) st.copy(lines = a.lines, depth = a.lines.minOfOrNull { it.depth } ?: 0) else st }
+                    }
+                }
+            }
+            _s.update { st -> if (st.fen == fen) st.copy(thinking = false) else st }
+        }
+    }
+
+    fun move(mv: Mv) {
+        val s = _s.value
+        val kept = s.moves.take(s.index)
+        val newMoves = if (s.moves.getOrNull(s.index) == mv) s.moves else kept + mv
+        val line = Lines.build(s.startFen, newMoves)
+        _s.update { it.copy(moves = newMoves, line = line, index = (s.index + 1).coerceAtMost(line.lastIndex)) }
+        analyse()
+    }
+
+    fun playLine(i: Int) {
+        val m = _s.value.lines.getOrNull(i)?.move ?: return
+        move(Mv.fromUci(m))
+    }
+
+    fun nav(i: Int) {
+        val s = _s.value
+        val ni = i.coerceIn(0, s.line.lastIndex)
+        if (ni == s.index) return
+        _s.update { it.copy(index = ni) }
+        analyse()
+    }
+
+    fun flip() = _s.update { it.copy(orientation = it.orientation.opposite) }
+    fun toggleArrows() = _s.update { it.copy(showArrows = !it.showArrows) }
+
+    /** "What would they do if it were their move?" — a null-move search by the engine. */
+    fun threat() {
+        val fen = _s.value.fen
+        job?.cancel()
+        viewModelScope.launch {
+            _s.update { it.copy(threatBusy = true) }
+            val t = runCatching { threatProbe.probe(fen, depth = 14) }.getOrNull()
+            _s.update { it.copy(threat = t, threatBusy = false) }
+            val keep = t
+            analyse()
+            _s.update { it.copy(threat = keep) }
+        }
+    }
+
+    override fun onCleared() { job?.cancel() }
+}
+
+private fun whiteCp(fen: String, l: PvLine): Int = if (Rules.sideToMove(fen) == PColor.WHITE) l.score else -l.score
+
+private fun fmt(fen: String, l: PvLine): String {
+    val white = Rules.sideToMove(fen) == PColor.WHITE
+    val mate = l.mate?.let { if (white) it else -it }
+    return EvalMath.formatCp(if (white) l.cp else l.cp?.let { -it }, mate)
+}
+
+@Composable
+fun AnalysisScreen(fenArg: String, onBack: () -> Unit, vm: AnalysisViewModel = hiltViewModel()) {
+    LaunchedEffect(fenArg) { vm.start(FenArg.decode(fenArg)) }
+    val s by vm.state.collectAsStateWithLifecycle()
+    val fen = s.fen
+    ScreenScaffold("Stockfish analysis", onBack, subtitle = "Live engine · depth ${s.depth}${if (s.thinking) " · thinking…" else ""}", actions = {
+        IconButton(onClick = vm::flip) { Icon(Icons.Filled.SwapVert, "Flip board") }
+    }) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val best = s.lines.firstOrNull()
+            val evalText = best?.let { fmt(fen, it) } ?: "…"
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("Eval $evalText (White's view)", Coach.Calm, filled = true)
+                Text("${Rules.sideToMove(fen).label} to move", style = MaterialTheme.typography.labelLarge)
+            }
+            val whiteEval = best?.let { whiteCp(fen, it) } ?: 0
+            LinearProgressIndicator(
+                progress = { (EvalMath.winPercent(whiteEval) / 100.0).toFloat() },
+                modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)),
+                color = androidx.compose.ui.graphics.Color(0xFFEDEDED), trackColor = androidx.compose.ui.graphics.Color(0xFF2B2B2B),
+            )
+            val arrows = if (!s.showArrows) emptyList() else s.lines.take(3).mapIndexedNotNull { i, l ->
+                l.move?.let { Mv.fromUci(it) }?.let { Arrow(it.from, it.to, listOf(Coach.Good, Coach.Forcing, Coach.Worst)[i]) }
+            } + listOfNotNull(s.threat?.takeIf { it.isReal }?.let { Arrow(it.move.from, it.move.to, Coach.Threat, dashed = true) })
+            ChessBoard(
+                fen = fen, orientation = s.orientation, lastMove = s.line.getOrNull(s.index)?.lastMove,
+                interactive = true, overlay = BoardOverlay(arrows = arrows), onMove = vm::move,
+            )
+            NavigatorBar(s.index, s.line, vm::nav)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = s.showArrows, onClick = vm::toggleArrows, label = { Text("Best-move arrows") })
+                OutlinedButton(onClick = vm::threat, enabled = !s.threatBusy) { Text(if (s.threatBusy) "Checking…" else "What do they threaten?") }
+            }
+            s.threat?.let { t ->
+                val c = if (t.isReal) Coach.Threat else Coach.Calm
+                SectionCard(color = c.copy(alpha = 0.12f)) {
+                    Text(if (t.isReal) "If ${Rules.sideToMove(fen).label} passed: ${t.san} — ${t.severity.lowercase()}" else "No real threat (their best free move ${t.san} gains little).", color = c, fontWeight = FontWeight.SemiBold)
+                    Text("Line: ${t.line.joinToString(" ")}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            SectionCard {
+                Text("Stockfish's top lines (tap to play the first move)", style = MaterialTheme.typography.titleSmall)
+                if (s.lines.isEmpty()) Text(if (Rules.legalMoves(fen).isEmpty()) "Game over in this position." else "Thinking…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                s.lines.forEachIndexed { i, l ->
+                    val san = Rules.sanLine(fen, l.pv.take(10).map(Mv::fromUci)).joinToString(" ")
+                    Surface(
+                        shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(10.dp)).clickable { vm.playLine(i) },
+                    ) {
+                        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.Top) {
+                            Text(fmt(fen, l), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = listOf(Coach.Good, Coach.Forcing, Coach.Worst)[i], modifier = Modifier.width(64.dp))
+                            Text(san, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                Text("Depth ${s.depth}. Stockfish 17.1 runs on your phone and keeps searching deeper while you look.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            }
+            if (s.line.size > 1) MoveList(s.line, s.index, vm::nav)
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}

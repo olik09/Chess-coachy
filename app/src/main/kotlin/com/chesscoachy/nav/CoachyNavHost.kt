@@ -32,6 +32,7 @@ object Routes {
     const val PATH = "path"
     fun scan(mode: String) = "scan/$mode"
     fun lesson(id: String) = "lesson/$id"
+    fun analysis(fen: String = com.chesscoachy.chess.START_FEN) = "analysis/${com.chesscoachy.analysis.FenArg.encode(fen)}"
     const val FUNNEL = "funnel"
     const val STRUCTURES = "structures"
     const val TRAPS = "traps"
@@ -51,11 +52,15 @@ object Routes {
 fun CoachyNavHost() {
     val nav = rememberNavController()
     val back: () -> Unit = { nav.popBackStack() }
+    val analyze: (String) -> Unit = { fen -> nav.navigate(Routes.analysis(fen)) }
     NavHost(nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) { HomeScreen(onNavigate = { nav.navigate(it) }) }
         composable(Routes.METHOD) { MethodScreen(back) }
         composable("scan/{mode}", arguments = listOf(navArgument("mode") { type = NavType.StringType })) {
-            ScanScreen(back, mode = it.arguments?.getString("mode") ?: "learn")
+            ScanScreen(back, mode = it.arguments?.getString("mode") ?: "learn", onAnalyze = analyze)
+        }
+        composable("analysis/{fen}", arguments = listOf(navArgument("fen") { type = NavType.StringType })) {
+            com.chesscoachy.analysis.AnalysisScreen(it.arguments?.getString("fen").orEmpty(), back)
         }
         composable(Routes.PATH) { PathScreen(back, onLesson = { id -> nav.navigate(Routes.lesson(id)) }) }
         composable("lesson/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
@@ -63,15 +68,15 @@ fun CoachyNavHost() {
                 if (route.startsWith("lesson/")) nav.navigate(route) { popUpTo(Routes.PATH) } else nav.navigate(route)
             })
         }
-        composable(Routes.FUNNEL) { FunnelScreen(back) }
+        composable(Routes.FUNNEL) { FunnelScreen(back, onAnalyze = analyze) }
         composable(Routes.STRUCTURES) { StructuresScreen(back, onOpen = { nav.navigate(Routes.structure(it)) }, onTraps = { nav.navigate(Routes.TRAPS) }) }
         composable("structure/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
-            StructureLessonScreen(it.arguments?.getString("id").orEmpty(), back)
+            StructureLessonScreen(it.arguments?.getString("id").orEmpty(), back, onAnalyze = analyze)
         }
-        composable(Routes.TRAPS) { TrapDrillScreen(back) }
+        composable(Routes.TRAPS) { TrapDrillScreen(back, onAnalyze = analyze) }
         composable(Routes.WOODPECKER) { WoodpeckerScreen(back, onRun = { id -> nav.navigate(Routes.woodpeckerRun(id)) }) }
         composable("woodpecker/{setId}", arguments = listOf(navArgument("setId") { type = NavType.StringType })) {
-            WoodpeckerRunScreen(it.arguments?.getString("setId").orEmpty(), back)
+            WoodpeckerRunScreen(it.arguments?.getString("setId").orEmpty(), back, onAnalyze = analyze)
         }
         composable(Routes.LOBBY) {
             LobbyScreen(back, onPlay = { bot, color, round -> nav.navigate(Routes.game(bot, color, round)) }, onAudit = { nav.navigate(Routes.audit(it)) })
@@ -90,13 +95,14 @@ fun CoachyNavHost() {
                 round = it.arguments?.getInt("round") ?: 0,
                 onBack = back,
                 onAudit = { id -> nav.navigate(Routes.audit(id)) { popUpTo(Routes.LOBBY) } },
+                onAnalyze = analyze,
             )
         }
         composable("audit/{gameId}", arguments = listOf(navArgument("gameId") { type = NavType.LongType })) {
-            AuditScreen(it.arguments?.getLong("gameId") ?: 0L, back)
+            AuditScreen(it.arguments?.getLong("gameId") ?: 0L, back, onAnalyze = analyze)
         }
-        composable(Routes.REVIEW) { ReviewScreen(back) }
-        composable(Routes.DAILY) { DailyScreen(back) }
+        composable(Routes.REVIEW) { ReviewScreen(back, onAnalyze = analyze) }
+        composable(Routes.DAILY) { DailyScreen(back, onAnalyze = analyze) }
         composable(Routes.SETTINGS) { SettingsScreen(back) }
         composable(Routes.PROGRESS) { ProgressScreen(back) }
     }

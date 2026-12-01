@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -38,7 +39,7 @@ import com.chesscoachy.ui.board.ChessBoard
 import com.chesscoachy.ui.theme.Coach
 
 @Composable
-fun FunnelScreen(onBack: () -> Unit, vm: FunnelViewModel = hiltViewModel()) {
+fun FunnelScreen(onBack: () -> Unit, onAnalyze: (String) -> Unit = {}, vm: FunnelViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     ScreenScaffold("Thought Funnel", onBack, subtitle = "${s.solved}/${s.total} good decisions") { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -133,6 +134,7 @@ fun FunnelScreen(onBack: () -> Unit, vm: FunnelViewModel = hiltViewModel()) {
                         Button(onClick = vm::next, modifier = Modifier.weight(1f)) { Text("Next position") }
                         if (s.llmAvailable) OutlinedButton(onClick = vm::askLlm, modifier = Modifier.weight(1f)) { Text("Coach, explain") }
                     }
+androidx.compose.material3.OutlinedButton(onClick = { onAnalyze(s.rootFen) }, modifier = Modifier.fillMaxWidth()) { androidx.compose.material3.Text("🔍 Analyze with Stockfish") }
                     s.llmText?.let { SectionCard { Text(it, style = MaterialTheme.typography.bodyMedium) } }
                     s.scan?.let { RadarPanel(it) }
                 }

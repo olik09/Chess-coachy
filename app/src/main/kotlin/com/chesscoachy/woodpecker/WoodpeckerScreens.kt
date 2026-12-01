@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,7 +68,7 @@ fun WoodpeckerScreen(onBack: () -> Unit, onRun: (String) -> Unit, vm: Woodpecker
 }
 
 @Composable
-fun WoodpeckerRunScreen(setId: String, onBack: () -> Unit, vm: WoodpeckerRunViewModel = hiltViewModel()) {
+fun WoodpeckerRunScreen(setId: String, onBack: () -> Unit, onAnalyze: (String) -> Unit = {}, vm: WoodpeckerRunViewModel = hiltViewModel()) {
     LaunchedEffect(setId) { vm.open(setId) }
     val s by vm.state.collectAsStateWithLifecycle()
     val total = s.set?.puzzles?.size ?: 50
@@ -96,7 +97,10 @@ fun WoodpeckerRunScreen(setId: String, onBack: () -> Unit, vm: WoodpeckerRunView
             if (replaying) com.chesscoachy.common.NavigatorBar(s.replayIndex, s.replay, vm::replayTo)
             FeedbackBanner(s.feedback, if (s.status == false) Coach.Bad else Coach.Good)
             if (s.interactive && s.status == null) com.chesscoachy.common.HintLadder(s.hints, s.hintsUsed, vm::hint, tip = if (s.cycle == 1) "Ask in order: Checks? Captures? Threats? Then look for the pattern (fork, pin, mate…). Speed comes from recognising patterns, so learn each one well in cycle 1." else null)
-            if (s.status != null && !s.interactive) Button(onClick = vm::next) { Text("Next pattern") }
+            if (s.status != null && !s.interactive) {
+                androidx.compose.material3.OutlinedButton(onClick = { onAnalyze(s.puzzle?.startFen ?: s.fen) }, modifier = Modifier.fillMaxWidth()) { androidx.compose.material3.Text("🔍 Analyze with Stockfish") }
+                Button(onClick = vm::next) { Text("Next pattern") }
+            }
             Spacer(Modifier.height(24.dp))
         }
     }

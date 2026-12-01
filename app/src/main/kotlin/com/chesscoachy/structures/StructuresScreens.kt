@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -72,7 +73,7 @@ fun StructuresScreen(onBack: () -> Unit, onOpen: (String) -> Unit, onTraps: () -
 }
 
 @Composable
-fun StructureLessonScreen(id: String, onBack: () -> Unit, vm: StructuresViewModel = hiltViewModel()) {
+fun StructureLessonScreen(id: String, onBack: () -> Unit, onAnalyze: (String) -> Unit = {}, vm: StructuresViewModel = hiltViewModel()) {
     LaunchedEffect(id) { vm.open(id) }
     val s by vm.state.collectAsStateWithLifecycle()
     val l = s.lesson
@@ -114,6 +115,7 @@ fun StructureLessonScreen(id: String, onBack: () -> Unit, vm: StructuresViewMode
                 FeedbackBanner(s.quizFeedback, if (s.quizCorrect == true) Coach.Good else Coach.Bad, Modifier.padding(top = 6.dp))
                 if (s.quizFeedback != null) Button(onClick = vm::nextQuiz, modifier = Modifier.padding(top = 6.dp)) { Text("Continue") }
             }
+androidx.compose.material3.OutlinedButton(onClick = { onAnalyze(s.fen) }, modifier = Modifier.fillMaxWidth()) { androidx.compose.material3.Text("🔍 Analyze with Stockfish") }
             SectionCard {
                 Text("Plans in this position", style = MaterialTheme.typography.titleSmall)
                 p.plans.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
@@ -130,7 +132,7 @@ fun StructureLessonScreen(id: String, onBack: () -> Unit, vm: StructuresViewMode
 }
 
 @Composable
-fun TrapDrillScreen(onBack: () -> Unit, vm: TrapsViewModel = hiltViewModel()) {
+fun TrapDrillScreen(onBack: () -> Unit, onAnalyze: (String) -> Unit = {}, vm: TrapsViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     val trap = s.current
     ScreenScaffold("Trap & Punishment", if (trap != null) vm::close else onBack, subtitle = trap?.name ?: "Punish in < 5 s per move") { pad ->
@@ -172,6 +174,7 @@ fun TrapDrillScreen(onBack: () -> Unit, vm: TrapsViewModel = hiltViewModel()) {
                     com.chesscoachy.common.HintLadder(s.hints, s.hintsUsed, vm::hint, tip = "Their mistake usually leaves something loose or their king exposed. Look at checks and captures first.")
                 }
                 if (s.finished) {
+                    androidx.compose.material3.OutlinedButton(onClick = { onAnalyze(s.replay.getOrNull(s.replayIndex)?.fen ?: s.fen) }, modifier = Modifier.fillMaxWidth()) { androidx.compose.material3.Text("🔍 Analyze with Stockfish") }
                     SectionCard {
                         Text("Principle", style = MaterialTheme.typography.titleSmall)
                         Text(trap.principle, style = MaterialTheme.typography.bodyMedium, color = Coach.Golden)

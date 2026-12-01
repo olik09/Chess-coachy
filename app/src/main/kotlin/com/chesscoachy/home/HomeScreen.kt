@@ -57,6 +57,7 @@ private data class ModuleTile(val title: String, val blurb: String, val icon: Im
 private val tiles = listOf(
     ModuleTile("Learning Path", "22 lessons, step by step", Icons.Filled.School, Routes.PATH, Coach.Golden),
     ModuleTile("Method", "RADAR + Thermometer", Icons.Filled.MenuBook, Routes.METHOD, Coach.Forcing),
+    ModuleTile("Analysis board", "Live Stockfish on any position", Icons.Filled.Insights, Routes.analysis(), Coach.Good),
     ModuleTile("3-Second Scan", "Read the board's story in one glance", Icons.Filled.Radar, Routes.SCAN, Coach.Forcing),
     ModuleTile("Thought Funnel", "Threat → candidates → refute", Icons.Filled.Psychology, Routes.FUNNEL, Coach.Threat),
     ModuleTile("Structure Lab", "Plans from pawns, not memory", Icons.Filled.AccountTree, Routes.STRUCTURES, Coach.Golden),

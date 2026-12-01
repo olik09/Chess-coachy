@@ -45,14 +45,21 @@ class CurriculumTest {
         }
     }
 
-    /** Regression: a user found dxe5?? marked "correct" (it allows Qxd1+ Rxd1 Rxd1#). */
-    @Test fun poisonedCaptureIsDetected() = runBlocking {
+    /** Regressions from user reports, judged by the live engine. */
+    @Test fun userReportedPositions() = runBlocking {
         assumeTrue(File(System.getenv("STOCKFISH_BIN") ?: "").exists())
-        val fen = "r2r2k1/pb3p1p/1p2pnBB/3qb3/3P4/6R1/PP3PPP/R2Q2K1 w - - 0 1"
-        val best = generator.best(fen)
-        assertThat(best.bestMove).isEqualTo("g6e4")
-        val verdict = generator.judgeCapture(fen, com.chesscoachy.chess.Mv.fromUci("d4e5"), best.best!!.score)
-        assertThat(verdict).isEqualTo(DrillGenerator.CaptureVerdict.POISONED)
+        val sq = com.chesscoachy.chess.Sq::parse
+        // 1) dxe5?? allowed Qxd1+ Rxd1 Rxd1#: the e5 bishop is poisoned.
+        val a = generator.judgeTarget("r2r2k1/pb3p1p/1p2pnBB/3qb3/3P4/6R1/PP3PPP/R2Q2K1 w - - 0 1", sq("e5"))
+        assertThat(a.verdict).isEqualTo(DrillGenerator.TargetVerdict.POISONED)
+        // 2) The f5 bishop is winnable — with the QUEEN (Qxf5 also hits f6), not the bishop.
+        val b = generator.judgeTarget("3r1rk1/ppq2pp1/5b1p/3p1b2/8/2PB1Q2/PP3PPP/R3R1K1 w - - 0 1", sq("f5"))
+        assertThat(b.verdict).isEqualTo(DrillGenerator.TargetVerdict.WIN)
+        assertThat(b.bestCapture?.uci).isEqualTo("f3f5")
+        // 3) dxe5 wins the knight: ...Qxd2 is met by Bxd2.
+        val c = generator.judgeTarget("r4rk1/ppb2p1p/3qp1p1/4n1Bn/1PBP4/P4P2/3QNPRP/R6K w - - 0 1", sq("e5"))
+        assertThat(c.verdict).isEqualTo(DrillGenerator.TargetVerdict.WIN)
+        assertThat(c.bestCapture?.uci).isEqualTo("d4e5")
     }
 
     @Test fun everyDrillGeneratesAnswerableQuestions() = runBlocking {

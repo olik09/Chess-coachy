@@ -118,7 +118,7 @@ fun LessonScreen(id: String, onBack: () -> Unit, onOpen: (String) -> Unit, vm: L
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (s.phase) {
                 LessonPhase.THEORY -> Theory(l, s, vm, reps, progress, onOpen)
-                LessonPhase.PRACTICE -> Practice(l, s, vm)
+                LessonPhase.PRACTICE -> Practice(l, s, vm, onOpen)
                 LessonPhase.RESULT -> Result(l, s, vm, onBack, onOpen)
             }
             Spacer(Modifier.height(24.dp))
@@ -168,7 +168,7 @@ private fun Theory(l: Lesson, s: LessonUi, vm: LessonViewModel, reps: Int, progr
 }
 
 @Composable
-private fun Practice(l: Lesson, s: LessonUi, vm: LessonViewModel) {
+private fun Practice(l: Lesson, s: LessonUi, vm: LessonViewModel, onOpen: (String) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill("Question ${s.qIndex + 1} / ${l.drillCount}", Coach.Forcing, filled = true)
         Pill("Score ${"%.1f".format(s.score)}", Coach.Good)
@@ -217,6 +217,7 @@ private fun Practice(l: Lesson, s: LessonUi, vm: LessonViewModel) {
             Text(q.explanation, style = MaterialTheme.typography.bodyMedium)
             Text("📘 Remember: ${q.tip}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
         }
+        OutlinedButton(onClick = { onOpen(com.chesscoachy.nav.Routes.analysis(q.fen)) }, modifier = Modifier.fillMaxWidth()) { Text("🔍 Check it yourself with live Stockfish") }
         Button(onClick = vm::nextQuestion, modifier = Modifier.fillMaxWidth()) { Text(if (s.qIndex + 1 >= l.drillCount) "See my result" else "Next question ▶") }
     }
 }

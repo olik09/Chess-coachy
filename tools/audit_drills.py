@@ -65,21 +65,28 @@ for it in items:
             real = {m.uci() for m in b.legal_moves if b.gives_check(m)}
             if real != set(it["moves"]): bad(k, f"checks app={sorted(it['moves'])} real={sorted(real)}", it)
         elif k in ("HANGING", "WINNING_CAPTURE", "BLUNDER_CHECK"):
-            best = sc(top(b, 1)[0], me)
+            def target_scores(sq):
+                caps = [m for m in b.legal_moves if m.to_square == sq]
+                others = [m for m in b.legal_moves if m.to_square != sq]
+                cs = {m: move_score(b, m) for m in caps}
+                other = sc(eng.analyse(b, chess.engine.Limit(depth=D), root_moves=others), me) if others else -MATE
+                return cs, other
             if it["type"] == "CHOICE" and "LOOKS free" in it["prompt"]:
                 san = it["prompt"].split("Should you play ")[1].rstrip("?")
-                s = move_score(b, b.parse_san(san))
-                if not (s <= 0 and best - s >= 200): bad(k, f"poisoned? {san}: {s} vs best {best}", it)
+                cs, other = target_scores(b.parse_san(san).to_square)
+                if not max(cs.values()) <= other - 120: bad(k, f"'poisoned' but best capture {max(cs.values())} vs not taking {other}", it)
             elif k == "HANGING":
-                sq = S(it["squares"][0])
-                caps = [m for m in b.legal_moves if m.to_square == sq]
-                s = max(move_score(b, m) for m in caps)
-                if not (s >= 120 and best - s <= 100): bad(k, f"capture on {it['squares'][0]} scores {s} vs best {best}", it)
+                cs, other = target_scores(S(it["squares"][0]))
+                if not max(cs.values()) >= other + 120: bad(k, f"'winnable' but best capture {max(cs.values())} vs not taking {other}", it)
             elif k == "WINNING_CAPTURE":
+                sq = chess.Move.from_uci(it["moves"][0]).to_square
+                cs, other = target_scores(sq)
+                bc = max(cs.values())
+                if bc < other + 120: bad(k, f"capture {bc} not better than not taking {other}", it)
                 for u in it["moves"]:
-                    s = move_score(b, chess.Move.from_uci(u))
-                    if not (s >= 120 and best - s <= 100): bad(k, f"{u} scores {s} vs best {best}", it)
+                    if bc - cs[chess.Move.from_uci(u)] > 80: bad(k, f"accepted {u} is {bc - cs[chess.Move.from_uci(u)]} worse than best capture", it)
             else:
+                best = sc(top(b, 1)[0], me)
                 san = it["prompt"].split("suggests ")[1].split(" (")[0]
                 s = move_score(b, b.parse_san(san))
                 safe = it["correct"] == 0

@@ -42,7 +42,7 @@ import com.chesscoachy.ui.board.ChessBoard
 import com.chesscoachy.ui.theme.Coach
 
 @Composable
-fun AuditScreen(gameId: Long, onBack: () -> Unit, vm: AuditViewModel = hiltViewModel()) {
+fun AuditScreen(gameId: Long, onBack: () -> Unit, onAnalyze: (String) -> Unit = {}, vm: AuditViewModel = hiltViewModel()) {
     LaunchedEffect(gameId) { vm.load(gameId) }
     val s by vm.state.collectAsStateWithLifecycle()
     val g = s.game
@@ -54,7 +54,7 @@ fun AuditScreen(gameId: Long, onBack: () -> Unit, vm: AuditViewModel = hiltViewM
                 return@Column
             }
             s.error?.let { Text("Audit failed: $it", color = Coach.Bad) }
-            if (s.line.size > 1) GameReplay(s, vm)
+            if (s.line.size > 1) GameReplay(s, vm, onAnalyze)
             SectionCard {
                 Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
                     BigStat(s.accuracy?.let { "${it.toInt()}%" } ?: "–", "accuracy")
@@ -140,7 +140,7 @@ fun AuditScreen(gameId: Long, onBack: () -> Unit, vm: AuditViewModel = hiltViewM
 }
 
 @Composable
-private fun GameReplay(s: AuditState, vm: AuditViewModel) {
+private fun GameReplay(s: AuditState, vm: AuditViewModel, onAnalyze: (String) -> Unit) {
     val i = s.navIndex.coerceIn(0, s.line.lastIndex)
     val pos = s.line[i]
     val next = s.line.getOrNull(i + 1)
@@ -163,7 +163,8 @@ private fun GameReplay(s: AuditState, vm: AuditViewModel) {
     ChessBoard(fen = pos.fen, orientation = s.userColor, lastMove = pos.lastMove, interactive = false, overlay = BoardOverlay(arrows = arrows))
     NavigatorBar(i, s.line, vm::nav)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = vm::nextMistake) { Text("⏭ Jump to my next mistake") }
+        OutlinedButton(onClick = vm::nextMistake) { Text("⏭ Next mistake") }
+        OutlinedButton(onClick = { onAnalyze(pos.fen) }) { Text("🔍 Stockfish") }
     }
     s.comments[i]?.let { c ->
         SectionCard(color = (pos.tag?.color ?: Coach.Calm).copy(alpha = 0.12f)) {

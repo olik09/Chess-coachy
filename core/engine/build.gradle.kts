@@ -68,6 +68,11 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 tasks.named("preBuild") { dependsOn(fetchNnue) }
 
+// JNI bridge tests: point SF_JNI_DIR at a host build of libstockfish.so (+ the NNUE nets).
+tasks.withType<Test>().configureEach {
+    System.getenv("SF_JNI_DIR")?.let { systemProperty("java.library.path", it); environment("SF_JNI_DIR", it) }
+}
+
 dependencies {
     api(project(":core:chess"))
     implementation(libs.coroutines.android)

@@ -64,6 +64,8 @@ class UciEngine(private val transport: EngineTransport) {
         nodes: Long? = null,
         multiPv: Int = 1,
         searchMoves: List<String> = emptyList(),
+        /** Called after every completed search depth: live analysis for the UI. */
+        onUpdate: ((Analysis) -> Unit)? = null,
     ): Analysis = withContext(Dispatchers.IO) {
         if (multiPv != currentMultiPv) {
             transport.send("setoption name MultiPV value $multiPv")
@@ -95,7 +97,10 @@ class UciEngine(private val transport: EngineTransport) {
                     break
                 }
                 if (line.startsWith("info") && line.contains(" pv ") && !line.contains("bound")) {
-                    parseInfo(line)?.let { lines[it.multipv] = it }
+                    parseInfo(line)?.let {
+                        lines[it.multipv] = it
+                        if (onUpdate != null && it.multipv == multiPv) onUpdate(Analysis(fen, lines.values.sortedBy { l -> l.multipv }, null))
+                    }
                 }
             }
         } finally {
