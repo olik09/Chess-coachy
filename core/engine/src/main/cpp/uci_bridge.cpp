@@ -20,13 +20,15 @@
 
 namespace {
 
-std::mutex              inMutex;
-std::condition_variable inCv;
-std::deque<std::string> inQueue;
+// Heap-allocated and never freed on purpose: the engine thread may still be blocked on these
+// when the process exits, and running their destructors then would deadlock.
+std::mutex&              inMutex  = *new std::mutex;
+std::condition_variable& inCv     = *new std::condition_variable;
+std::deque<std::string>& inQueue  = *new std::deque<std::string>;
 
-std::mutex              outMutex;
-std::condition_variable outCv;
-std::deque<std::string> outQueue;
+std::mutex&              outMutex = *new std::mutex;
+std::condition_variable& outCv    = *new std::condition_variable;
+std::deque<std::string>& outQueue = *new std::deque<std::string>;
 
 std::once_flag startFlag;
 
@@ -81,8 +83,8 @@ class QueueOutBuf: public std::streambuf {
     std::string line;
 };
 
-QueueInBuf  inBuf;
-QueueOutBuf outBuf;
+QueueInBuf&  inBuf  = *new QueueInBuf;
+QueueOutBuf& outBuf = *new QueueOutBuf;
 
 }  // namespace
 
@@ -94,6 +96,7 @@ Java_com_chesscoachy_engine_NativeStockfish_nativeStart(JNIEnv* env, jobject, js
 
     std::call_once(startFlag, [dir] {
         std::cin.rdbuf(&inBuf);
+        std::cin.tie(nullptr);
         std::cout.rdbuf(&outBuf);
         std::thread([dir] {
             using namespace Stockfish;
