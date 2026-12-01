@@ -42,6 +42,8 @@ data class Attempt(
 data class GameRecord(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val pgn: String,
+    /** Space-separated UCI moves from the initial position (exact replay for audits). */
+    val uciMoves: String,
     val result: String,
     val userColor: String,
     val botId: String,

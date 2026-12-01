@@ -1,0 +1,90 @@
+package com.chesscoachy.nav
+
+import androidx.compose.runtime.Composable
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.chesscoachy.funnel.FunnelScreen
+import com.chesscoachy.home.HomeScreen
+import com.chesscoachy.home.ProgressScreen
+import com.chesscoachy.method.MethodScreen
+import com.chesscoachy.review.DailyScreen
+import com.chesscoachy.review.ReviewScreen
+import com.chesscoachy.scan.ScanScreen
+import com.chesscoachy.settings.SettingsScreen
+import com.chesscoachy.structures.StructureLessonScreen
+import com.chesscoachy.structures.StructuresScreen
+import com.chesscoachy.structures.TrapDrillScreen
+import com.chesscoachy.tournament.AuditScreen
+import com.chesscoachy.tournament.GameScreen
+import com.chesscoachy.tournament.LobbyScreen
+import com.chesscoachy.woodpecker.WoodpeckerRunScreen
+import com.chesscoachy.woodpecker.WoodpeckerScreen
+
+object Routes {
+    const val HOME = "home"
+    const val METHOD = "method"
+    const val SCAN = "scan"
+    const val FUNNEL = "funnel"
+    const val STRUCTURES = "structures"
+    const val TRAPS = "traps"
+    const val WOODPECKER = "woodpecker"
+    const val LOBBY = "lobby"
+    const val REVIEW = "review"
+    const val DAILY = "daily"
+    const val SETTINGS = "settings"
+    const val PROGRESS = "progress"
+    fun structure(id: String) = "structure/$id"
+    fun woodpeckerRun(setId: String) = "woodpecker/$setId"
+    fun game(botId: String, color: String, round: Int) = "game/$botId/$color/$round"
+    fun audit(gameId: Long) = "audit/$gameId"
+}
+
+@Composable
+fun CoachyNavHost() {
+    val nav = rememberNavController()
+    val back: () -> Unit = { nav.popBackStack() }
+    NavHost(nav, startDestination = Routes.HOME) {
+        composable(Routes.HOME) { HomeScreen(onNavigate = { nav.navigate(it) }) }
+        composable(Routes.METHOD) { MethodScreen(back) }
+        composable(Routes.SCAN) { ScanScreen(back) }
+        composable(Routes.FUNNEL) { FunnelScreen(back) }
+        composable(Routes.STRUCTURES) { StructuresScreen(back, onOpen = { nav.navigate(Routes.structure(it)) }, onTraps = { nav.navigate(Routes.TRAPS) }) }
+        composable("structure/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
+            StructureLessonScreen(it.arguments?.getString("id").orEmpty(), back)
+        }
+        composable(Routes.TRAPS) { TrapDrillScreen(back) }
+        composable(Routes.WOODPECKER) { WoodpeckerScreen(back, onRun = { id -> nav.navigate(Routes.woodpeckerRun(id)) }) }
+        composable("woodpecker/{setId}", arguments = listOf(navArgument("setId") { type = NavType.StringType })) {
+            WoodpeckerRunScreen(it.arguments?.getString("setId").orEmpty(), back)
+        }
+        composable(Routes.LOBBY) {
+            LobbyScreen(back, onPlay = { bot, color, round -> nav.navigate(Routes.game(bot, color, round)) }, onAudit = { nav.navigate(Routes.audit(it)) })
+        }
+        composable(
+            "game/{botId}/{color}/{round}",
+            arguments = listOf(
+                navArgument("botId") { type = NavType.StringType },
+                navArgument("color") { type = NavType.StringType },
+                navArgument("round") { type = NavType.IntType },
+            ),
+        ) {
+            GameScreen(
+                botId = it.arguments?.getString("botId").orEmpty(),
+                color = it.arguments?.getString("color").orEmpty(),
+                round = it.arguments?.getInt("round") ?: 0,
+                onBack = back,
+                onAudit = { id -> nav.navigate(Routes.audit(id)) { popUpTo(Routes.LOBBY) } },
+            )
+        }
+        composable("audit/{gameId}", arguments = listOf(navArgument("gameId") { type = NavType.LongType })) {
+            AuditScreen(it.arguments?.getLong("gameId") ?: 0L, back)
+        }
+        composable(Routes.REVIEW) { ReviewScreen(back) }
+        composable(Routes.DAILY) { DailyScreen(back) }
+        composable(Routes.SETTINGS) { SettingsScreen(back) }
+        composable(Routes.PROGRESS) { ProgressScreen(back) }
+    }
+}

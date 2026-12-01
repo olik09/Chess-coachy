@@ -219,7 +219,12 @@ object BoardAnalyzer {
             val occ = b[t]
             (occ == null || occ.color == enemy) && enemyMap[t] == 0
         }
-        val backRankWeak = kRel == 0 && !luft && enemyHasHeavy
+        // Only a real weakness once the back rank has emptied: minors/queen still at home block checks.
+        val homeBlockers = (0..7).count { f ->
+            val p = b[Sq.of(f, Sq.rank(k))]
+            p != null && p.color == color && p.kind in setOf(PKind.KNIGHT, PKind.BISHOP, PKind.QUEEN)
+        }
+        val backRankWeak = kRel == 0 && !luft && enemyHasHeavy && homeBlockers <= 1
 
         val castled = kRel == 0 && kf in listOf(0, 1, 2, 6, 7)
         val queensOn = pos.pieces(enemy, PKind.QUEEN).isNotEmpty()

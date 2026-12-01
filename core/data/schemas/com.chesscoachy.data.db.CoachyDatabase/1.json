@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "531133400d26283bdb64a1624261d3e0",
+    "identityHash": "74f12c73324b889dc76e76027237d960",
     "entities": [
       {
         "tableName": "srs_cards",
@@ -205,7 +205,7 @@
       },
       {
         "tableName": "games",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `pgn` TEXT NOT NULL, `result` TEXT NOT NULL, `userColor` TEXT NOT NULL, `botId` TEXT NOT NULL, `botName` TEXT NOT NULL, `botElo` INTEGER NOT NULL, `moveTimesMs` TEXT NOT NULL, `clockAfterMs` TEXT NOT NULL, `endedBy` TEXT NOT NULL, `accuracy` REAL, `auditJson` TEXT, `playedAt` INTEGER NOT NULL, `tournamentId` INTEGER)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `pgn` TEXT NOT NULL, `uciMoves` TEXT NOT NULL, `result` TEXT NOT NULL, `userColor` TEXT NOT NULL, `botId` TEXT NOT NULL, `botName` TEXT NOT NULL, `botElo` INTEGER NOT NULL, `moveTimesMs` TEXT NOT NULL, `clockAfterMs` TEXT NOT NULL, `endedBy` TEXT NOT NULL, `accuracy` REAL, `auditJson` TEXT, `playedAt` INTEGER NOT NULL, `tournamentId` INTEGER)",
         "fields": [
           {
             "fieldPath": "id",
@@ -216,6 +216,12 @@
           {
             "fieldPath": "pgn",
             "columnName": "pgn",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uciMoves",
+            "columnName": "uciMoves",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -407,7 +413,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '531133400d26283bdb64a1624261d3e0')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '74f12c73324b889dc76e76027237d960')"
     ]
   }
 }

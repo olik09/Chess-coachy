@@ -57,6 +57,12 @@ class AnalyzerTest {
         assertThat(r3.temperature).isEqualTo(Temperature.CRITICAL)
     }
 
+    @Test fun startPositionIsCalm() {
+        val r = BoardAnalyzer.analyze(START_FEN)
+        assertThat(r.temperature).isEqualTo(Temperature.CALM)
+        assertThat(r.kingSafety.getValue(PColor.WHITE).backRankWeak).isFalse()
+    }
+
     @Test fun structures() {
         assertThat(BoardAnalyzer.classifyStructure(Pos.fromFen(fenAfter("1. e4 e6 2. d4 d5 3. e5 c5")).board))
             .isEqualTo(StructureType.FRENCH_CHAIN)

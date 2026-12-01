@@ -205,7 +205,7 @@ fun ChessBoard(
             if (showCoordinates) {
                 for (i in 0..7) {
                     val fileSq = if (orientation == PColor.WHITE) Sq.of(i, 0) else Sq.of(7 - i, 7)
-                    val rankSq = if (orientation == PColor.WHITE) Sq.of(7, 7 - i) else Sq.of(0, i)
+                    val rankSq = if (orientation == PColor.WHITE) Sq.of(0, 7 - i) else Sq.of(7, i)
                     val fc = if (Sq.isLight(fileSq)) theme.dark else theme.light
                     val rc = if (Sq.isLight(rankSq)) theme.dark else theme.light
                     val style = TextStyle(fontSize = (sq * 0.16f / density).sp, fontWeight = FontWeight.Bold)
