@@ -1,0 +1,174 @@
+[
+ {
+  "id": "legal",
+  "name": "Légal's Mate",
+  "opening": "Philidor / Italian",
+  "playerColor": "white",
+  "setup": "1. e4 e5 2. Nf3 d6 3. Bc4 Bg4 4. Nc3 g6",
+  "mistake": "4...g6?? wastes a tempo while the bishop pin is fake.",
+  "punish": [
+   "Nxe5",
+   "Bxd1",
+   "Bxf7+",
+   "Ke7",
+   "Nd5#"
+  ],
+  "idea": "The pin on f3 is not a real pin: the queen is bait. Bishop + two knights mate the king on e7.",
+  "principle": "A pin against the queen is not absolute. Check if giving up the queen leads to mate or big gain."
+ },
+ {
+  "id": "blackburne",
+  "name": "Blackburne–Shilling punishment",
+  "opening": "Italian",
+  "playerColor": "black",
+  "setup": "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5",
+  "mistake": "4.Nxe5? grabs a pawn and walks into a queen raid.",
+  "punish": [
+   "Qg5",
+   "Nxf7",
+   "Qxg2",
+   "Rf1",
+   "Qxe4+",
+   "Be2",
+   "Nf3#"
+  ],
+  "idea": "…Qg5! is the best move anyway (it hits e5 and g2). If White keeps grabbing with Nxf7, the queen raid ends in a smothered mate: the pinned bishop can't take on f3.",
+  "principle": "When your opponent grabs material, look for double attacks on undefended pieces and the king."
+ },
+ {
+  "id": "stafford",
+  "name": "Stafford: Bg5?? queen trap",
+  "opening": "Petrov / Stafford Gambit",
+  "playerColor": "black",
+  "setup": "1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nc6 4. Nxc6 dxc6 5. d3 Bc5 6. Bg5",
+  "mistake": "6.Bg5?? pins the knight, but the pin is fake.",
+  "punish": [
+   "Nxe4",
+   "Bxd8",
+   "Bxf2+",
+   "Ke2",
+   "Bg4#"
+  ],
+  "idea": "Two bishops and a knight mate the king on e2 while White eats the queen.",
+  "principle": "Before pinning, ask: what if they ignore the pin? Checks first!"
+ },
+ {
+  "id": "elephant",
+  "name": "Elephant Trap",
+  "opening": "Queen's Gambit Declined",
+  "playerColor": "black",
+  "setup": "1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bg5 Nbd7 5. cxd5 exd5 6. Nxd5",
+  "mistake": "6.Nxd5?? thinks the f6 knight is pinned.",
+  "punish": [
+   "Nxd5",
+   "Bxd8",
+   "Bb4+",
+   "Qd2",
+   "Bxd2+",
+   "Kxd2",
+   "Kxd8"
+  ],
+  "idea": "…Nxd5! gives the queen, …Bb4+ wins it back with interest: Black is a piece up.",
+  "principle": "Relative pins can be broken when the pinned piece's move creates a bigger threat (here, a check)."
+ },
+ {
+  "id": "noahsark",
+  "name": "Noah's Ark Trap",
+  "opening": "Ruy Lopez",
+  "playerColor": "black",
+  "setup": "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 d6 5. d4 b5 6. Bb3 Nxd4 7. Nxd4 exd4 8. Qxd4",
+  "mistake": "8.Qxd4?? the bishop on b3 will run out of squares.",
+  "punish": [
+   "c5",
+   "Qd5",
+   "Be6",
+   "Qc6+",
+   "Bd7",
+   "Qd5",
+   "c4",
+   "Bxc4",
+   "bxc4"
+  ],
+  "idea": "Gain tempi on the queen, then …c4 entombs the b3 bishop.",
+  "principle": "A piece with no safe squares is a target: count its retreats."
+ },
+ {
+  "id": "carokann_nd6",
+  "name": "Caro-Kann Smothered Mate",
+  "opening": "Caro-Kann",
+  "playerColor": "white",
+  "setup": "1. e4 c6 2. d4 d5 3. Nc3 dxe4 4. Nxe4 Nd7 5. Qe2 Ngf6",
+  "mistake": "5...Ngf6?? the e7 pawn is pinned to the king.",
+  "punish": [
+   "Nd6#"
+  ],
+  "idea": "Pinned pawns don't defend. The king is smothered by its own pieces.",
+  "principle": "Always look at checks first — even 'impossible' ones on defended squares."
+ },
+ {
+  "id": "budapest",
+  "name": "Budapest: Nd3# trap",
+  "opening": "Budapest Gambit",
+  "playerColor": "black",
+  "setup": "1. d4 Nf6 2. c4 e5 3. dxe5 Ng4 4. Bf4 Nc6 5. Nf3 Bb4+ 6. Nbd2 Qe7 7. a3 Ngxe5 8. axb4",
+  "mistake": "8.axb4?? grabs the bishop and allows a smothered mate.",
+  "punish": [
+   "Nd3#"
+  ],
+  "idea": "The e2 pawn is pinned by the queen on e7: the knight check on d3 can't be answered.",
+  "principle": "Before taking material, scan your opponent's checks."
+ },
+ {
+  "id": "albin",
+  "name": "Lasker Trap (Albin)",
+  "opening": "Albin Counter-Gambit",
+  "playerColor": "black",
+  "setup": "1. d4 d5 2. c4 e5 3. dxe5 d4 4. e3",
+  "mistake": "4.e3? opens the e-file and the a5-e1 diagonal.",
+  "punish": [
+   "Bb4+",
+   "Bd2",
+   "dxe3",
+   "Bxb4",
+   "exf2+",
+   "Ke2",
+   "fxg1=N+"
+  ],
+  "idea": "…Bb4+ is simply best. If White then grabs with Bxb4??, …exf2+ and the knight underpromotion fxg1=N+ wins decisive material.",
+  "principle": "Pawn on the 7th + checks: look at every promotion, including the knight."
+ },
+ {
+  "id": "damiano",
+  "name": "Punishing the Damiano",
+  "opening": "Damiano Defence",
+  "playerColor": "white",
+  "setup": "1. e4 e5 2. Nf3 f6",
+  "mistake": "2...f6? weakens the e8-h5 diagonal and takes the knight's best square.",
+  "punish": [
+   "Nxe5",
+   "fxe5",
+   "Qh5+",
+   "g6",
+   "Qxe5+",
+   "Qe7",
+   "Qxh8"
+  ],
+  "idea": "Sac the knight, check on h5, and the queen forks king and rook.",
+  "principle": "Weakened king diagonals invite checks: a check that forks wins material."
+ },
+ {
+  "id": "siberian",
+  "name": "Siberian Trap",
+  "opening": "Smith–Morra Gambit",
+  "playerColor": "black",
+  "setup": "1. e4 c5 2. d4 cxd4 3. c3 dxc3 4. Nxc3 Nc6 5. Nf3 e6 6. Bc4 Qc7 7. O-O Nf6 8. Qe2 Ng4 9. h3",
+  "mistake": "9.h3?? opens h2 for the queen.",
+  "punish": [
+   "Nd4",
+   "Nxd4",
+   "Qh2#"
+  ],
+  "idea": "The queen on c7 eyes h2 through the whole diagonal. …Nd4 deflects the f3 knight.",
+  "principle": "Count the attackers on the squares around your king after every pawn move in front of it."
+ }
+]

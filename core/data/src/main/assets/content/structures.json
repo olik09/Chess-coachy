@@ -1,0 +1,525 @@
+[
+ {
+  "id": "carlsbad",
+  "type": "CARLSBAD",
+  "title": "Carlsbad",
+  "tagline": "Minority attack vs. kingside piece play",
+  "summary": "White has d4 and no c-pawn; Black has c6+d5 and no e-pawn. White's half-open c-file and Black's half-open e-file decide the plans. White pushes the b-pawn (b4-b5) to create a weak, backward pawn on c6. Black answers with piece play towards White's king (…Ne4, …f5, rook lift via e6).",
+  "whitePlans": [
+   "Minority attack: Rb1, b4, a4, b5 → bxc6 leaves Black a weak c6 or d5 pawn",
+   "Central break f3 + e4 when Black's pieces are sidelined",
+   "Knight to e5, supported by d4 and f4"
+  ],
+  "blackPlans": [
+   "…Ne4 outpost, …f5 to support it (Stonewall-like set-up)",
+   "Kingside attack: …Bd6, …Qf6, …Re6-h6",
+   "Slow the minority attack with …a5 or meet b5 with …c5"
+  ],
+  "keyRules": [
+   "Don't open the c-file for Black: let White take on c6",
+   "Trade the bad (light) bishop for Black, the dark bishop for White",
+   "Your knight on e4/e5 is worth more than a rook on a closed file"
+  ],
+  "openings": [
+   "Queen's Gambit Declined, Exchange",
+   "Caro-Kann Exchange (colours reversed)",
+   "London / Colle structures"
+  ],
+  "positions": [
+   {
+    "id": "carlsbad1",
+    "title": "Classic QGD Exchange set-up",
+    "perspective": "white",
+    "moves": "1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. cxd5 exd5 5. Bg5 c6 6. e3 Be7 7. Bd3 Nbd7 8. Qc2 O-O 9. Nf3 Re8 10. O-O Nf8",
+    "goldenWhite": [
+     "e5",
+     "c5"
+    ],
+    "goldenBlack": [
+     "e4"
+    ],
+    "breaks": [
+     {
+      "from": "b2",
+      "to": "b4",
+      "color": "yellow",
+      "note": "Minority attack, then b4-b5"
+     },
+     {
+      "from": "b4",
+      "to": "b5",
+      "color": "yellow",
+      "note": "Hits c6"
+     },
+     {
+      "from": "e3",
+      "to": "e4",
+      "color": "yellow",
+      "note": "Central break after f3"
+     }
+    ],
+    "plans": [
+     "Rab1 then b4-b5: the pawn lever against c6",
+     "Keep the knight route Nf3-e5 in reserve",
+     "If Black plays …Ne4, trade it off: Bxe7 and Bxe4"
+    ],
+    "quiz": [
+     {
+      "question": "Prepare White's main plan (the minority attack) with the most precise move.",
+      "type": "move",
+      "answers": [
+       "a1b1"
+      ],
+      "explanation": "Rab1 first! An immediate b4? drops material to tactics on the b-file/f6. Rab1 supports b4-b5, after which bxc6 leaves Black a weak c-pawn."
+     },
+     {
+      "question": "Tap Black's dream outpost for a knight.",
+      "type": "square",
+      "answers": [
+       "e4"
+      ],
+      "explanation": "e4 is protected by d5 and White can only challenge it with f3, which weakens e3."
+     }
+    ]
+   },
+   {
+    "id": "carlsbad2",
+    "title": "After the minority attack lands",
+    "perspective": "white",
+    "moves": "1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. cxd5 exd5 5. Bg5 c6 6. e3 Be7 7. Bd3 Nbd7 8. Qc2 O-O 9. Nf3 Re8 10. O-O Nf8 11. Rab1 a5 12. a3 Ne4 13. Bxe7 Qxe7 14. b4 axb4 15. axb4",
+    "goldenWhite": [
+     "c5",
+     "e5"
+    ],
+    "goldenBlack": [
+     "e4"
+    ],
+    "breaks": [
+     {
+      "from": "b4",
+      "to": "b5",
+      "color": "yellow",
+      "note": "The point of the whole plan"
+     }
+    ],
+    "plans": [
+     "b5 next: after …cxb5 the d5 pawn is isolated, after bxc6 bxc6 the c6 pawn is a target on the open c-file",
+     "Double rooks on the c-file once it opens"
+    ],
+    "quiz": [
+     {
+      "question": "Which pawn will become Black's long-term weakness after b4-b5? Tap it.",
+      "type": "square",
+      "answers": [
+       "c6"
+      ],
+      "explanation": "After b5 and bxc6, the c6 pawn is backward on a half-open file: a target for Rc1, Na4-c5 and Qc2."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "iqp",
+  "type": "IQP",
+  "title": "Isolated Queen's Pawn",
+  "tagline": "Dynamic energy now vs. static weakness later",
+  "summary": "One side has a d-pawn with no c- or e-pawn beside it. The IQP side gets open lines, e5/c5 outposts and the d4-d5 break: it must attack in the middlegame. The other side wants to blockade d5, trade pieces and win the pawn in the endgame.",
+  "whitePlans": [
+   "Knight to e5, bishop on the b1-h7 diagonal (Bc2 + Qd3 battery) → kingside attack",
+   "Rook lift Re1-e3-g3/h3",
+   "The d4-d5 break to free the position when the pieces are ready"
+  ],
+  "blackPlans": [
+   "Blockade on d5 with a knight",
+   "Trade minor pieces, especially the attacking light bishop",
+   "Pressure d4: …Rd8, …Nc6, …Bf6"
+  ],
+  "keyRules": [
+   "IQP side: avoid trades, play for an attack",
+   "Defender: every trade brings you closer to a winning endgame",
+   "The blockader on d5 should be a knight"
+  ],
+  "openings": [
+   "Queen's Gambit Accepted",
+   "Caro-Kann Panov",
+   "Semi-Tarrasch",
+   "Alapin Sicilian",
+   "French Tarrasch"
+  ],
+  "positions": [
+   {
+    "id": "iqp1",
+    "title": "Semi-Tarrasch IQP",
+    "perspective": "white",
+    "moves": "1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Nf3 c5 5. cxd5 Nxd5 6. e3 Nc6 7. Bd3 cxd4 8. exd4 Be7 9. O-O O-O 10. Re1 Nf6",
+    "goldenWhite": [
+     "e5",
+     "c5"
+    ],
+    "goldenBlack": [
+     "d5"
+    ],
+    "breaks": [
+     {
+      "from": "d4",
+      "to": "d5",
+      "color": "yellow",
+      "note": "Thematic liberating break"
+     }
+    ],
+    "plans": [
+     "a3, Bc2, Qd3: aim the battery at h7",
+     "Bg5 to remove the f6 defender",
+     "Ne5 and Re3-h3 if Black is passive"
+    ],
+    "quiz": [
+     {
+      "question": "Tap the square Black must blockade.",
+      "type": "square",
+      "answers": [
+       "d5"
+      ],
+      "explanation": "A knight on d5 stops the IQP for good, and the isolated pawn can't kick it."
+     },
+     {
+      "question": "Where does White's king's knight belong? Tap the square.",
+      "type": "square",
+      "answers": [
+       "e5"
+      ],
+      "explanation": "e5 is the IQP's gift: d4 protects it and Black has no d- or f-pawn able to kick it quickly."
+     }
+    ]
+   },
+   {
+    "id": "iqp2",
+    "title": "Panov IQP, Black's view",
+    "perspective": "black",
+    "moves": "1. e4 c6 2. d4 d5 3. exd5 cxd5 4. c4 Nf6 5. Nc3 e6 6. Nf3 Be7 7. cxd5 Nxd5 8. Bd3 Nc6 9. O-O O-O 10. Re1 Bf6",
+    "goldenWhite": [
+     "e5"
+    ],
+    "goldenBlack": [
+     "d5",
+     "b4"
+    ],
+    "breaks": [],
+    "plans": [
+     "Keep the knight on d5 and add …Nb4 to trade White's attacking bishop",
+     "…b6, …Bb7, …Rc8: develop and press on d4"
+    ],
+    "quiz": [
+     {
+      "question": "White's most dangerous attacking piece is the bishop on d3. Tap the square where Black's knight hits it.",
+      "type": "square",
+      "answers": [
+       "b4"
+      ],
+      "explanation": "…Nb4 trades the light bishop: the IQP side loses its attacking potential with every trade."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "closed",
+  "type": "CLOSED_CENTER",
+  "title": "King's Indian / Closed Center",
+  "tagline": "Race on opposite wings",
+  "summary": "White has d5+e4, Black has d6+e5: the centre is locked. Nothing happens in the middle, so both sides attack where their pawns point: White on the queenside (c4-c5), Black on the kingside (…f5-f4, …g5-g4). Speed is everything; one tempo decides.",
+  "whitePlans": [
+   "b4 and c5 to open the c-file",
+   "Knight to d3 (from e1) supports c5 and f4",
+   "Prophylaxis on the kingside: f3, g4 at the right moment"
+  ],
+  "blackPlans": [
+   "…Ne8/…Nd7, …f5, …f4, …g5-g4 pawn storm",
+   "Bring the light bishop and queen to the kingside",
+   "Sac on h3/g2 when the storm arrives"
+  ],
+  "keyRules": [
+   "Push the pawn that points to your attack (the head of your chain)",
+   "Don't open the side where your opponent attacks",
+   "Count tempi: whoever breaks through first usually wins"
+  ],
+  "openings": [
+   "King's Indian Defence (Classical)",
+   "Old Indian",
+   "Benoni structures (after e5-d6)"
+  ],
+  "positions": [
+   {
+    "id": "closed1",
+    "title": "KID Mar del Plata",
+    "perspective": "black",
+    "moves": "1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6 5. Nf3 O-O 6. Be2 e5 7. O-O Nc6 8. d5 Ne7 9. Ne1 Nd7",
+    "goldenWhite": [
+     "c5"
+    ],
+    "goldenBlack": [
+     "f4"
+    ],
+    "breaks": [
+     {
+      "from": "f7",
+      "to": "f5",
+      "color": "yellow",
+      "note": "Black's thematic break"
+     },
+     {
+      "from": "c4",
+      "to": "c5",
+      "color": "yellow",
+      "note": "White's thematic break"
+     }
+    ],
+    "plans": [
+     "Black: …f5, …f4, …g5, …Ng6 then …g4",
+     "White: Nd3, c5, Rc1, cxd6 and invade on c7"
+    ],
+    "quiz": [
+     {
+      "question": "Which square is White's queenside target to break with? Tap it.",
+      "type": "square",
+      "answers": [
+       "c5"
+      ],
+      "explanation": "c4-c5 attacks d6, the base of Black's chain: White attacks the base."
+     }
+    ]
+   },
+   {
+    "id": "closed2",
+    "title": "Time to break",
+    "perspective": "black",
+    "moves": "1. d4 Nf6 2. c4 g6 3. Nc3 Bg7 4. e4 d6 5. Nf3 O-O 6. Be2 e5 7. O-O Nc6 8. d5 Ne7 9. Ne1 Nd7 10. Nd3",
+    "goldenWhite": [
+     "c5"
+    ],
+    "goldenBlack": [
+     "f4"
+    ],
+    "breaks": [
+     {
+      "from": "f7",
+      "to": "f5",
+      "color": "yellow",
+      "note": "Now!"
+     }
+    ],
+    "plans": [
+     "…f5 hits e4 and opens the f-file for the rook",
+     "After f3, …f4 and the g-pawn storm"
+    ],
+    "quiz": [
+     {
+      "question": "Play Black's thematic pawn break.",
+      "type": "move",
+      "answers": [
+       "f7f5"
+      ],
+      "explanation": "…f5 strikes at the head of White's chain (e4) and starts the kingside storm."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "sicilian",
+  "type": "OPEN_SICILIAN",
+  "title": "Open Sicilian",
+  "tagline": "Half-open c-file vs. space and attack",
+  "summary": "White has traded the d-pawn for Black's c-pawn: White owns more central space and attacking chances, Black owns the half-open c-file and a solid central pawn majority (d+e). The d5 square is the battlefield: if White parks a piece there forever, Black suffers; if Black achieves …d5, White's initiative disappears.",
+  "whitePlans": [
+   "Fight for d5: Bg5/Bxf6, Nc3-d5, Bc4-b3",
+   "Opposite castling + g4-g5 / f4-f5 pawn storm",
+   "Never allow a free …d5"
+  ],
+  "blackPlans": [
+   "…b5-b4 queenside storm kicking Nc3",
+   "Pressure on the c-file, exchange sac on c3",
+   "The freeing break …d6-d5"
+  ],
+  "keyRules": [
+   "The d5 square decides the game",
+   "Opposite castling = pawn race: push pawns, don't defend",
+   "Knight on d5 vs. bad bishop on e7: White's dream"
+  ],
+  "openings": [
+   "Najdorf",
+   "Scheveningen",
+   "Sveshnikov",
+   "Dragon",
+   "Classical Sicilian"
+  ],
+  "positions": [
+   {
+    "id": "sic1",
+    "title": "English Attack vs. Najdorf",
+    "perspective": "white",
+    "moves": "1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6 6. Be3 e5 7. Nb3 Be6 8. f3 Be7 9. Qd2 O-O 10. O-O-O",
+    "goldenWhite": [
+     "d5"
+    ],
+    "goldenBlack": [
+     "c4"
+    ],
+    "breaks": [
+     {
+      "from": "g2",
+      "to": "g4",
+      "color": "yellow",
+      "note": "White's pawn storm"
+     },
+     {
+      "from": "b7",
+      "to": "b5",
+      "color": "yellow",
+      "note": "Black's pawn storm"
+     },
+     {
+      "from": "d6",
+      "to": "d5",
+      "color": "yellow",
+      "note": "The freeing break"
+     }
+    ],
+    "plans": [
+     "White: g4-g5 kicks the f6 knight, then Nd5",
+     "Black: …Nbd7, …b5-b4, …Rc8, …Qc7"
+    ],
+    "quiz": [
+     {
+      "question": "Tap the square that decides this structure.",
+      "type": "square",
+      "answers": [
+       "d5"
+      ],
+      "explanation": "A white piece on d5 that cannot be exchanged favourably makes d6 backward and the e7 bishop bad."
+     },
+     {
+      "question": "It's Black's move. Start Black's queenside pawn storm.",
+      "type": "move",
+      "answers": [
+       "b7b5"
+      ],
+      "explanation": "Opposite castling: …b5-b4 kicks the c3 knight away from d5 and opens lines at White's king."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "french",
+  "type": "FRENCH_CHAIN",
+  "title": "French / Caro-Kann Chain",
+  "tagline": "Attack the chain at its base",
+  "summary": "White's pawns run d4-e5, Black's run e6-d5: interlocked diagonal chains. Rule of thumb (Nimzowitsch): attack the chain at its BASE. Black hits d4 with …c5 and later the head e5 with …f6. White gains kingside space and attacks with f4-f5, or answers …c5 with c3 to keep the base protected.",
+  "whitePlans": [
+   "c3 to support the base d4",
+   "Kingside space: f4-f5, Ng5, Qg4 against the weak dark squares",
+   "Use the e5 pawn to cramp Black's knight"
+  ],
+  "blackPlans": [
+   "…c5 hitting d4, then …Nc6, …Qb6 to pile up on d4",
+   "…f6 to break the head e5",
+   "Activate the bad light bishop via …Bd7-e8-h5 or trade it with …b6/…Ba6"
+  ],
+  "keyRules": [
+   "Attack the base of the chain, not the head",
+   "Black's light bishop is bad: trade it or make it active",
+   "White: don't let d4 fall; then your space wins"
+  ],
+  "openings": [
+   "French Advance",
+   "Caro-Kann Advance",
+   "French Tarrasch/Steinitz"
+  ],
+  "positions": [
+   {
+    "id": "french1",
+    "title": "French Advance main line",
+    "perspective": "black",
+    "moves": "1. e4 e6 2. d4 d5 3. e5 c5 4. c3 Nc6 5. Nf3 Qb6 6. a3",
+    "goldenWhite": [
+     "d4"
+    ],
+    "goldenBlack": [
+     "f5"
+    ],
+    "breaks": [
+     {
+      "from": "c5",
+      "to": "c4",
+      "color": "yellow",
+      "note": "Space grab, stops b4"
+     },
+     {
+      "from": "f7",
+      "to": "f6",
+      "color": "yellow",
+      "note": "Strike at the head e5"
+     }
+    ],
+    "plans": [
+     "…c4 then …Na5-b3, or …cxd4 and pile up on d4",
+     "…Nge7-f5 hits d4 again",
+     "Later …f6 opens the f-file"
+    ],
+    "quiz": [
+     {
+      "question": "Tap the BASE of White's pawn chain.",
+      "type": "square",
+      "answers": [
+       "d4"
+      ],
+      "explanation": "d4 holds up e5. Attack it with …c5, …Nc6, …Qb6, …Nf5 and the whole chain wobbles."
+     },
+     {
+      "question": "Tap the HEAD of White's chain.",
+      "type": "square",
+      "answers": [
+       "e5"
+      ],
+      "explanation": "The head is attacked later with …f6, once the base is under pressure."
+     }
+    ]
+   },
+   {
+    "id": "caro1",
+    "title": "Caro-Kann Advance",
+    "perspective": "black",
+    "moves": "1. e4 c6 2. d4 d5 3. e5 Bf5 4. Nf3 e6 5. Be2 c5",
+    "goldenWhite": [
+     "d4"
+    ],
+    "goldenBlack": [
+     "d5"
+    ],
+    "breaks": [
+     {
+      "from": "c5",
+      "to": "d4",
+      "color": "yellow",
+      "note": "Hit the base"
+     }
+    ],
+    "plans": [
+     "Black's bishop is OUTSIDE the chain (on f5): the Caro's advantage over the French",
+     "…Nc6, …Qb6, …Nge7: pressure d4"
+    ],
+    "quiz": [
+     {
+      "question": "Which Black piece is happier than in the French? Tap it.",
+      "type": "square",
+      "answers": [
+       "f5"
+      ],
+      "explanation": "The light bishop got out before …e6 locked it in: no bad bishop in the Caro-Kann Advance."
+     }
+    ]
+   }
+  ]
+ }
+]
