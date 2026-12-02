@@ -103,8 +103,8 @@ class AppSmokeTest {
         // Threat drill: new wording + last-move highlight
         kotlinx.coroutines.runBlocking { learnRepo.setUnlockAll(true) }
         click("Learning Path"); waitText("Your coach's plan"); scrollTo("What do they want?"); click("What do they want?")
-        waitText("Lesson card 1"); click("Next ▶"); click("Next ▶"); click("Practise (6)")
-        waitText("threatening to play NEXT", 120_000); Thread.sleep(800); shot("02f2_threat_drill")
+        waitText("Lesson card 1"); click("Next ▶"); click("Next ▶"); click("Next ▶"); click("Practise (6)")
+        runCatching { waitText("next move", 120_000) }.onFailure { shot("02f2_threat_FAIL"); throw it }; Thread.sleep(800); shot("02f2_threat_drill")
         back(); back()
 
         scrollTo("Analysis board"); click("Analysis board"); waitText("Stockfish's top lines"); waitText("Eval +", 60_000); Thread.sleep(3000); shot("02g_analysis")

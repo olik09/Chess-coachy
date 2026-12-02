@@ -70,8 +70,8 @@ class ThreatProbe(private val scheduler: EngineScheduler) {
             val after = Rules.play(fen, mv)
             val parts = mutableListOf<String>()
             if (victim != null) parts += "takes your ${victim.kind.label} on ${Sq.name(mv.to)}"
+            else parts += "goes to ${Sq.name(mv.to)}"
             if (after != null && Rules.isCheckmate(after)) parts += "and it's checkmate" else if (after != null && Rules.isCheck(after)) parts += "with check"
-            if (parts.isEmpty()) parts += "moves to ${Sq.name(mv.to)}"
             return parts.joinToString(" ")
         }
     }

@@ -79,7 +79,7 @@ class ContentTest {
             assertWithMessage(t.id).that(Rules.legalMoves(fen).map { it.uci }).contains(t.best)
             val nullFen = Rules.nullMoveFen(fen)!!
             assertWithMessage(t.id).that(Rules.legalMoves(nullFen).map { it.uci }).contains(t.threat)
-            assertWithMessage(t.id).that(t.gain).isAtLeast(200)
+            assertWithMessage(t.id).that(t.gain).isAtLeast(250)
         }
     }
 

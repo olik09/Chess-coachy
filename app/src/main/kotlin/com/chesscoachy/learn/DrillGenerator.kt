@@ -502,7 +502,7 @@ class DrillGenerator @Inject constructor(
             .orEmpty().take(4).map(Mv::fromUci).let { Rules.sanLine(nullFen, it) }.joinToString(" ")
         val best = Mv.fromUci(pick.best)
         val bestSan = Rules.san(fen, best)
-        val severity = if (pick.gain >= 5000) "It leads to mate" else if (pick.gain >= 300) "It wins a piece or more" else "It wins material"
+        val severity = if (pick.gain >= 5000) "It leads to mate or a crushing material win" else if (pick.gain >= 300) "It wins a piece or more" else "It wins material"
 
         if (Math.random() < 0.3) {
             // Yes/No, balanced: "yes" from this curated threat, "no" from an engine-checked quiet position.

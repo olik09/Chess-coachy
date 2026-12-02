@@ -59,7 +59,7 @@ fun HintLadder(
         if (enabled && revealed < hints.size) {
             Row {
                 OutlinedButton(onClick = onReveal) {
-                    Text(if (revealed == 0) "💡 Need a hint? (${hints.size} levels)" else "💡 Next hint (${revealed + 1}/${hints.size})")
+                    Text(if (revealed == 0) "💡 Need a hint? (${hints.size} ${if (hints.size == 1) "level" else "levels"})" else "💡 Next hint (${revealed + 1}/${hints.size})")
                 }
             }
         }

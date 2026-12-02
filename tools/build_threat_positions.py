@@ -35,10 +35,12 @@ with open(src, "rb") as f:
         fi = eng.analyse(nb, chess.engine.Limit(depth=D), root_moves=forcing)
         qi = eng.analyse(nb, chess.engine.Limit(depth=D), root_moves=quiet)
         fs, qs = cp(fi, not me), cp(qi, not me)
-        if not (fs >= MATE - 100 or fs - qs >= 200): continue
+        if fs - qs < 250: continue  # clear margin; mate-anyway positions are not a threat lesson
+        if not (fs >= MATE - 100 or nb.is_capture(fi['pv'][0])): continue  # a bare check is not a lesson
         tm = fi["pv"][0]
         if not (tm.from_square == last.to_square or between(tm.from_square, tm.to_square, last.from_square)): continue
-        best = eng.analyse(b, chess.engine.Limit(depth=D))["pv"][0]
+        bi = eng.analyse(b, chess.engine.Limit(depth=D)); best = bi["pv"][0]
+        if cp(bi, me) < -300: continue  # already lost: not a defence lesson
         ab = b.copy(); ab.push(best)
         if tm in ab.legal_moves:
             s_after = cp(eng.analyse(ab, chess.engine.Limit(depth=D), root_moves=[tm]), not me)
