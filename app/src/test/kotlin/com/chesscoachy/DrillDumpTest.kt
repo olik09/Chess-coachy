@@ -38,7 +38,8 @@ class DrillDumpTest {
     @Test fun dump() = runBlocking {
         val per = System.getenv("DRILL_DUMP")!!.toInt()
         val out = File(System.getenv("DRILL_OUT") ?: "build/drills.jsonl").apply { parentFile?.mkdirs() }.bufferedWriter()
-        for (kind in DrillKind.entries) repeat(per) {
+        val only = System.getenv("DRILL_KINDS")?.split(",")?.toSet()
+        for (kind in DrillKind.entries.filter { only == null || it.name in only }) repeat(per) {
             val q = generator.next(kind, listOf(900, 1100, 1300).random())
             out.write(buildJsonObject {
                 put("kind", kind.name); put("type", q.type.name); put("fen", q.fen); put("prompt", q.prompt)

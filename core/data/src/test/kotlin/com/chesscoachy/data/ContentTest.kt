@@ -69,6 +69,20 @@ class ContentTest {
         }
     }
 
+    @Test fun threatPositionsAreQuietMovesWithLegalThreatAndAnswer() {
+        val list: List<com.chesscoachy.data.content.ThreatPosition> = json.decodeFromString(File(dir, "threat_positions.json").readText())
+        assertThat(list.size).isAtLeast(150)
+        list.forEach { t ->
+            val last = com.chesscoachy.chess.Mv.fromUci(t.moves[0])
+            assertWithMessage(t.id).that(Rules.isCapture(t.fen, last)).isFalse()
+            val fen = Rules.play(t.fen, last)!!
+            assertWithMessage(t.id).that(Rules.legalMoves(fen).map { it.uci }).contains(t.best)
+            val nullFen = Rules.nullMoveFen(fen)!!
+            assertWithMessage(t.id).that(Rules.legalMoves(nullFen).map { it.uci }).contains(t.threat)
+            assertWithMessage(t.id).that(t.gain).isAtLeast(200)
+        }
+    }
+
     @Test fun puzzlesParse() {
         val sets: List<WoodpeckerSet> = json.decodeFromString(File(dir, "woodpecker.json").readText())
         assertThat(sets).hasSize(4)

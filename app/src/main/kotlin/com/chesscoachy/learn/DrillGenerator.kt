@@ -290,23 +290,7 @@ class DrillGenerator @Inject constructor(
                     null -> null
                 }
             }
-            DrillKind.THREAT -> {
-                val threat = runCatching { threatProbe.probe(fen, depth = 10) }.getOrNull() ?: return null
-                if (!threat.isReal) return null
-                val lastSan = last?.let { runCatching { Rules.san(p.fen, it) }.getOrNull() }
-                DrillQ(
-                    QType.TAP_ONE, fen, me, last,
-                    "${lastSan?.let { "${them.label} just played $it. " } ?: ""}What is ${them.label} threatening to play NEXT if you don't react? Tap the square their piece would move TO (or the attacking piece).",
-                    "Start from their last move (yellow squares)${lastSan?.let { ": $it" } ?: ""}. What does that piece attack now? What line did it open behind it? What is loose on your side?",
-                    listOf(
-                        Hint("The threat is made by their ${pos[threat.move.from]?.kind?.label ?: "piece"}."),
-                        Hint("That piece is ringed.", BoardOverlay(marks = listOf(SquareMark(threat.move.from, Coach.Threat, MarkStyle.RING)))),
-                    ),
-                    "Their threat: if you ignore it, next move ${them.label} plays ${threat.san} — ${threat.severity.lowercase()}. Line: ${threat.line.joinToString(" ")}. Now you know what your move must deal with.",
-                    BoardOverlay(arrows = listOf(Arrow(threat.move.from, threat.move.to, Coach.Threat))),
-                    Blindspot.IGNORED_THREAT, squares = setOf(threat.move.from, threat.move.to),
-                )
-            }
+            DrillKind.THREAT -> threatQuestion(rating)
             DrillKind.BLUNDER_CHECK -> {
                 val legal = Rules.legalMoves(fen)
                 val before = BoardAnalyzer.analyze(fen)
@@ -486,6 +470,83 @@ class DrillGenerator @Inject constructor(
                 null
             }
         }
+    }
+
+    /** True when [sq] lies strictly between [a] and [b] on one rank, file or diagonal. */
+    private fun between(a: Int, b: Int, sq: Int): Boolean {
+        val df = Sq.file(b) - Sq.file(a); val dr = Sq.rank(b) - Sq.rank(a)
+        if (!(df == 0 || dr == 0 || kotlin.math.abs(df) == kotlin.math.abs(dr))) return false
+        val n = maxOf(kotlin.math.abs(df), kotlin.math.abs(dr))
+        val sf = Integer.signum(df); val sr = Integer.signum(dr)
+        return (1 until n).any { Sq.of(Sq.file(a) + sf * it, Sq.rank(a) + sr * it) == sq }
+    }
+
+    /**
+     * "What do they want?" Built only from positions where YOU must react (Lichess defensive
+     * puzzles) or quiet positions — never from positions where you have a winning shot.
+     * A threat is real only per [ThreatProbe] (forcing move clearly better than quiet moves).
+     */
+    private suspend fun threatQuestion(rating: Int): DrillQ? {
+        val curated = runCatching { content.threatPositions() }.getOrDefault(emptyList())
+        val pick = curated.filter { it.rating in (rating - 400)..(rating + 300) }.ifEmpty { curated }.randomOrNull() ?: return null
+        val before = pick.fen
+        val last = Mv.fromUci(pick.moves[0])
+        val fen = Rules.play(before, last) ?: return null
+        val me = Rules.sideToMove(fen); val them = me.opposite
+        val lastSan = Rules.san(before, last)
+        val nullFen = Rules.nullMoveFen(fen) ?: return null
+        val tm = Mv.fromUci(pick.threat)
+        val tSan = Rules.san(nullFen, tm)
+        val target = com.chesscoachy.engine.ThreatProbe.describe(nullFen, tm)
+        val line = runCatching { scheduler.run { it.analyze(nullFen, depth = 12, searchMoves = listOf(tm.uci)) }.best?.pv }.getOrNull()
+            .orEmpty().take(4).map(Mv::fromUci).let { Rules.sanLine(nullFen, it) }.joinToString(" ")
+        val best = Mv.fromUci(pick.best)
+        val bestSan = Rules.san(fen, best)
+        val severity = if (pick.gain >= 5000) "It leads to mate" else if (pick.gain >= 300) "It wins a piece or more" else "It wins material"
+
+        if (Math.random() < 0.3) {
+            // Yes/No, balanced: "yes" from this curated threat, "no" from an engine-checked quiet position.
+            if (Math.random() < 0.5) {
+                val t = com.chesscoachy.engine.Threat(tm, tSan, pick.gain, null, line.split(" "), target)
+                return yesNoThreat(fen, me, last, lastSan, t, pick.best)
+            }
+            val q = quietFens.randomOrNull() ?: return null
+            val t = runCatching { threatProbe.probe(q, depth = 14) }.getOrNull() ?: return null
+            if (t.isReal || borderline(t)) return null
+            return yesNoThreat(q, Rules.sideToMove(q), null, null, t)
+        }
+        return DrillQ(
+            QType.TAP_ONE, fen, me, last,
+            "${them.label} just played $lastSan. What does it THREATEN to do next move? Tap the square their piece would move to (or the attacking piece).",
+            "Look at the piece that just moved (yellow squares): what does it attack now that it didn't before? Did it open a line for another piece behind it? A threat is a capture, a check or a mate they could play next move.",
+            listOf(
+                Hint(if (tm.from == last.to) "The threat comes from the piece that just moved." else "The piece that moved opened a line for another of their pieces."),
+                Hint("The attacking piece is ringed.", BoardOverlay(marks = listOf(SquareMark(tm.from, Coach.Threat, MarkStyle.RING)))),
+            ),
+            "Threat: $tSan — it $target. $severity. Line if you ignore it: $line. " +
+                "Your best answer is $bestSan — it deals with the threat. (Stockfish-verified at depth 18.)",
+            BoardOverlay(arrows = listOf(Arrow(tm.from, tm.to, Coach.Threat), Arrow(best.from, best.to, Coach.Good))),
+            Blindspot.IGNORED_THREAT, squares = setOf(tm.from, tm.to),
+        )
+    }
+
+    /** Too close to the 1.5-pawn line to be a fair yes/no question. */
+    private fun borderline(t: com.chesscoachy.engine.Threat): Boolean =
+        !((t.mateIn ?: 0) > 0) && t.gain in 81..219
+
+    private fun yesNoThreat(fen: String, me: PColor, last: Mv?, lastSan: String?, t: com.chesscoachy.engine.Threat, bestUci: String? = null): DrillQ {
+        val them = me.opposite
+        val bestSan = bestUci?.let { runCatching { Rules.san(fen, Mv.fromUci(it)) }.getOrNull() }
+        return DrillQ(
+            QType.CHOICE, fen, me, last,
+            (lastSan?.let { "${them.label} just played $it. " } ?: "${them.label} has just moved. ") + "Do they threaten anything REAL next move (win material or mate)?",
+            "A real threat is a capture, check or mate that wins something. Check what their pieces attack: is any of your pieces attacked more times than defended, or attacked by something cheaper? Is your king exposed?",
+            listOf(Hint("Count attackers and defenders on each of your pieces that they attack.")),
+            if (t.isReal) "Yes: ${t.san} — it ${t.target}. ${t.severity}. Line: ${t.line.joinToString(" ")}." + (bestSan?.let { " Best answer: $it." } ?: "")
+            else "No real threat: none of their captures or checks wins anything (Stockfish: their best try, ${t.san}, is no better than a quiet move). Don't waste a move defending — play your own plan.",
+            BoardOverlay(arrows = listOf(Arrow(t.move.from, t.move.to, if (t.isReal) Coach.Threat else Coach.Calm, dashed = !t.isReal))),
+            Blindspot.IGNORED_THREAT, options = listOf("Yes, a real threat", "No real threat"), correct = if (t.isReal) 0 else 1,
+        )
     }
 
     private val friendly = mapOf(

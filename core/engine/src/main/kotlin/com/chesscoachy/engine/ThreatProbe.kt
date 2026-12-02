@@ -1,12 +1,17 @@
 package com.chesscoachy.engine
 
 import com.chesscoachy.chess.Mv
+import com.chesscoachy.chess.Pos
 import com.chesscoachy.chess.Rules
+import com.chesscoachy.chess.Sq
 
 /**
- * "If I did nothing, what would my opponent do?" — answered with a null-move search:
- * same position, opponent to move. The [gain] is how much the opponent's evaluation improves
- * compared with the real position, i.e. the size of the threat.
+ * The opponent's threat: what they would play NEXT if you ignored their move.
+ *
+ * Measured like with like, in one position (their side to move, yours skipped): their best
+ * FORCING move (capture, check) versus their best QUIET move. A threat is real only if the
+ * forcing move wins clearly more (≥ 1.5 pawns) or mates. A quiet move (e.g. a king step)
+ * is never reported as a threat.
  */
 data class Threat(
     val move: Mv,
@@ -14,12 +19,14 @@ data class Threat(
     val gain: Int,
     val mateIn: Int?,
     val line: List<String>,
+    /** Plain-English description of what the move hits, e.g. "takes your knight on c6 with check". */
+    val target: String = "",
 ) {
-    val isReal: Boolean get() = mateIn != null && mateIn > 0 || gain >= 120
+    val isReal: Boolean get() = (mateIn != null && mateIn > 0) || gain >= 150
     val severity: String get() = when {
-        mateIn != null && mateIn > 0 -> "Mate threat in $mateIn"
+        mateIn != null && mateIn > 0 -> "Mate in $mateIn"
         gain >= 300 -> "Wins a piece or more"
-        gain >= 120 -> "Wins material / big positional gain"
+        gain >= 150 -> "Wins material"
         else -> "No serious threat"
     }
 }
@@ -28,22 +35,44 @@ class ThreatProbe(private val scheduler: EngineScheduler) {
 
     suspend fun probe(fen: String, depth: Int = 11, priority: EnginePriority = EnginePriority.COACH): Threat? {
         val nullFen = Rules.nullMoveFen(fen) ?: return null
+        val legal = Rules.legalMoves(nullFen)
+        if (legal.isEmpty()) return null
+        val forcing = legal.filter { Rules.isCapture(nullFen, it) || Rules.givesCheck(nullFen, it) }
+        val quiet = legal - forcing.toSet()
         return scheduler.run(priority) { engine ->
-            val real = engine.analyze(fen, depth = depth)
-            val passed = engine.analyze(nullFen, depth = depth)
-            val oppBest = passed.best ?: return@run null
-            val moveUci = oppBest.move ?: return@run null
-            // real.score is from our perspective; the opponent's baseline is its negation.
-            val baseline = -(real.best?.score ?: 0)
-            val gain = oppBest.score - baseline
-            val mv = Mv.fromUci(moveUci)
+            val f = if (forcing.isEmpty()) null else engine.analyze(nullFen, depth = depth, searchMoves = forcing.map { it.uci }).best
+            val q = if (quiet.isEmpty()) null else engine.analyze(nullFen, depth = depth, searchMoves = quiet.map { it.uci }).best
+            val pick = when {
+                f == null -> q
+                q == null -> f
+                f.score >= q.score -> f
+                else -> q
+            } ?: return@run null
+            val mv = Mv.fromUci(pick.move ?: return@run null)
+            val isForcing = mv in forcing
+            val gain = if (isForcing && q != null) (f!!.score - q.score) else 0
+            val mate = if (isForcing) f?.mate else null
             Threat(
                 move = mv,
                 san = Rules.san(nullFen, mv),
                 gain = gain.coerceIn(-5000, 5000),
-                mateIn = oppBest.mate,
-                line = Rules.sanLine(nullFen, oppBest.pv.take(4).map(Mv::fromUci)),
+                mateIn = mate,
+                line = Rules.sanLine(nullFen, pick.pv.take(4).map(Mv::fromUci)),
+                target = describe(nullFen, mv),
             )
+        }
+    }
+
+    companion object {
+        fun describe(fen: String, mv: Mv): String {
+            val pos = Pos.fromFen(fen)
+            val victim = pos[mv.to]
+            val after = Rules.play(fen, mv)
+            val parts = mutableListOf<String>()
+            if (victim != null) parts += "takes your ${victim.kind.label} on ${Sq.name(mv.to)}"
+            if (after != null && Rules.isCheckmate(after)) parts += "and it's checkmate" else if (after != null && Rules.isCheck(after)) parts += "with check"
+            if (parts.isEmpty()) parts += "moves to ${Sq.name(mv.to)}"
+            return parts.joinToString(" ")
         }
     }
 }

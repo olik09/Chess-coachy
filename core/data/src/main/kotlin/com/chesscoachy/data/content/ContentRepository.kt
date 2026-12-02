@@ -30,5 +30,6 @@ class ContentRepository @Inject constructor(@ApplicationContext private val cont
     suspend fun dailyPool(): List<Puzzle> = load("daily_pool.json") { json.decodeFromString(it) }
     suspend fun structures(): List<StructureLesson> = load("structures.json") { json.decodeFromString(it) }
     suspend fun quietPositions(): List<QuietPosition> = load("quiet_positions.json") { json.decodeFromString(it) }
+    suspend fun threatPositions(): List<ThreatPosition> = load("threat_positions.json") { json.decodeFromString(it) }
     suspend fun traps(): List<Trap> = load("traps.json") { json.decodeFromString(it) }
 }

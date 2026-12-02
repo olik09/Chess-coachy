@@ -82,3 +82,13 @@ data class Trap(
 /** Engine-verified quiet middlegame position (no single forced move, balanced eval). */
 @Serializable
 data class QuietPosition(val fen: String, val eval: Int, val gap: Int)
+
+/**
+ * Engine-verified threat position (tools/build_threat_positions.py): Lichess puzzle whose
+ * setup move (moves[0]) quietly created a real threat [threat]; [best] neutralises it.
+ */
+@Serializable
+data class ThreatPosition(
+    val id: String, val fen: String, val moves: List<String>, val rating: Int, val themes: List<String>,
+    val threat: String, val gain: Int, val best: String,
+)

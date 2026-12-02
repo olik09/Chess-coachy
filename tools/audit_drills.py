@@ -94,13 +94,27 @@ for it in items:
                 if not safe and best - s < 150: bad(k, f"'blunder' {san} loses only {best - s}", it)
         elif k == "THREAT":
             nb = b.copy(); nb.push(chess.Move.null())
-            real = sc(top(b, 1)[0], me)
-            lines = top(nb, 3)
-            ok = False
-            for li in lines:
-                m = li["pv"][0]; gain = sc(li, not me) - (-real)
-                if gain >= 120 and (chess.square_name(m.from_square) in it["squares"] or chess.square_name(m.to_square) in it["squares"]): ok = True
-            if not ok: bad(k, f"threat squares {it['squares']} not confirmed", it)
+            forcing = [m for m in nb.legal_moves if nb.is_capture(m) or nb.gives_check(m)]
+            quiet = [m for m in nb.legal_moves if m not in forcing]
+            fi = eng.analyse(nb, chess.engine.Limit(depth=D), root_moves=forcing) if forcing else None
+            qi = eng.analyse(nb, chess.engine.Limit(depth=D), root_moves=quiet) if quiet else None
+            fs = sc(fi, not me) if fi else -MATE; qs = sc(qi, not me) if qi else -MATE
+            real = fi is not None and (fs >= MATE - 100 or fs - qs >= 150)
+            if it["type"] == "CHOICE":
+                said_real = it["correct"] == 0
+                # allow a small grey zone around the 1.5-pawn line (depth differences)
+                if said_real != real and abs((fs - qs) - 150) > 60: bad(k, f"yes/no says {said_real}, independent gain {fs - qs}", it)
+            else:
+                if not real: bad(k, f"'threat' not real: forcing {fs} vs quiet {qs}", it)
+                elif not (chess.square_name(fi["pv"][0].from_square) in it["squares"] or chess.square_name(fi["pv"][0].to_square) in it["squares"]):
+                    bad(k, f"threat move differs: engine {nb.san(fi['pv'][0])} vs {it['squares']}", it)
+                # the recommended answer must actually neutralise the threat
+                best_mv = top(b, 1)[0]["pv"][0]
+                ab = b.copy(); ab.push(best_mv)
+                tm = fi["pv"][0]
+                if tm in ab.legal_moves:
+                    s_after = move_score(ab, tm)  # their POV
+                    if s_after > fs - 150 and s_after < MATE - 100: bad(k, f"best answer {b.san(best_mv)} doesn't neutralise {nb.san(tm)} ({s_after} vs {fs})", it)
         elif k in ("MATE_IN_1", "FORK", "PIN_SKEWER", "DISCOVERED", "MATE_PATTERNS"):
             sol = [chess.Move.from_uci(u) for u in it["solution"]]
             pb = b.copy()

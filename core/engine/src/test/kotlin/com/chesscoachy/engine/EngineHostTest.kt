@@ -39,15 +39,16 @@ class EngineHostTest {
         assertThat(a.bestMove).isNotNull()
     }
 
-    @Test fun findsMateThreat() = runBlocking {
+    /** User report: after Qxh5?? White has NO threat (Black wins with ...Rxg2+); Kh1 must never be a "threat". */
+    @Test fun quietMoveIsNeverAThreat() = runBlocking {
         val s = scheduler()
-        // Black threatens ...Qxh2# (queen h4 + bishop d6 battery); White to move.
-        val fen = "r1b1k1nr/pppp1ppp/2n5/8/2B4q/2N3b1/PPPP2PP/R1BQK2R w KQkq - 0 1"
-        val threat = ThreatProbe(s).probe("rnb1k1nr/pppp1ppp/3b4/4p3/4P2q/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 0 1")
-        assertThat(threat).isNotNull()
-        // Passing lets Black take on f2 / h2 or similar; the threat must be judged real.
-        assertThat(threat!!.isReal).isTrue()
-        assertThat(fen).isNotEmpty()
+        val t = ThreatProbe(s).probe("5rk1/ppp2qp1/2npp1r1/2b1p2Q/4P3/3P3P/PPPN1PPN/R4RK1 b - - 0 1", depth = 13)
+        assertThat(t).isNotNull()
+        assertThat(t!!.isReal).isFalse()
+        // Scholar's mate threat is real: Qxf7#.
+        val t2 = ThreatProbe(s).probe("r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3", depth = 11)
+        assertThat(t2!!.isReal).isTrue()
+        assertThat(t2.san).isEqualTo("Qxf7#")
     }
 
     @Test fun botPlaysLegalMoves() = runBlocking {
