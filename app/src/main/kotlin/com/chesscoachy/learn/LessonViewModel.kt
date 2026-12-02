@@ -98,7 +98,7 @@ class LessonViewModel @Inject constructor(
             _s.update { it.copy(loading = true, q = null, answered = false, correct = false, hintsUsed = 0, found = emptySet(), wrongTaps = emptySet(), foundMoves = emptySet(), wrongCount = 0, feedback = null, replay = emptyList()) }
             val q = generator.next(kind, settings.current().rating)
             session = if (q.type == QType.PLAY_LINE) PuzzleSession(q.fen, q.solution) else null
-            _s.update { it.copy(loading = false, q = q, boardFen = q.puzzle?.fen ?: q.fen, boardLast = null) }
+            _s.update { it.copy(loading = false, q = q, boardFen = q.puzzle?.fen ?: q.fen, boardLast = if (q.puzzle == null) q.lastMove else null) }
             if (q.puzzle != null) {
                 delay(500)
                 _s.update { it.copy(boardFen = q.fen, boardLast = q.lastMove) }

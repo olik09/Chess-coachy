@@ -42,6 +42,7 @@ class AppSmokeTest {
     private val out = File("build/screens").apply { mkdirs() }
 
     @javax.inject.Inject lateinit var repo: com.chesscoachy.data.repo.TrainingRepository
+    @javax.inject.Inject lateinit var learnRepo: com.chesscoachy.data.settings.LearnRepository
 
     @Before fun setUp() {
         assumeTrue(File(System.getenv("STOCKFISH_BIN") ?: "").exists())
@@ -97,6 +98,13 @@ class AppSmokeTest {
         click("Practise (8)"); waitText("Question 1", 60_000); shot("02d_practice")
         click("Need a hint"); shot("02e_hint")
         click("I don't know"); waitText("Learn from it"); shot("02f_explanation")
+        back(); back()
+
+        // Threat drill: new wording + last-move highlight
+        kotlinx.coroutines.runBlocking { learnRepo.setUnlockAll(true) }
+        click("Learning Path"); waitText("Your coach's plan"); scrollTo("What do they want?"); click("What do they want?")
+        waitText("Lesson card 1"); click("Next ▶"); click("Next ▶"); click("Practise (6)")
+        waitText("threatening to play NEXT", 120_000); Thread.sleep(800); shot("02f2_threat_drill")
         back(); back()
 
         scrollTo("Analysis board"); click("Analysis board"); waitText("Stockfish's top lines"); waitText("Eval +", 60_000); Thread.sleep(3000); shot("02g_analysis")

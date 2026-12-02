@@ -76,7 +76,7 @@ fun FunnelScreen(onBack: () -> Unit, onAnalyze: (String) -> Unit = {}, vm: Funne
             when (s.step) {
                 FunnelStep.THREAT -> SectionCard {
                     Text("Step 1 · R — Opponent's intent", style = MaterialTheme.typography.titleMedium, color = Coach.Threat)
-                    Text("If you did NOTHING, what would ${s.me.opposite.label} play? Tap the square their piece would land on.", style = MaterialTheme.typography.bodyMedium)
+                    Text("What is ${s.me.opposite.label} threatening? If you ignored their last move, what would they play NEXT? Tap the square their piece would land on.", style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(8.dp))
                     if (s.threatVerdict == null) {
                         OutlinedButton(onClick = { vm.answerThreat(null) }) { Text("No real threat") }

@@ -155,7 +155,7 @@ class ScanViewModel @Inject constructor(
 
         qs += if (threat != null && threat.isReal) {
             ScanQuestion.SquareQ(
-                "R · What does ${them.label} threaten? Tap the square their piece wants to go to (or the piece itself).",
+                "R · What is ${them.label} threatening to play NEXT if you ignore it? Tap the square their piece wants to go to (or the piece itself).",
                 setOf(threat.move.to, threat.move.from), Blindspot.IGNORED_THREAT,
                 Teach(
                     lastTip,
@@ -163,7 +163,7 @@ class ScanViewModel @Inject constructor(
                         Hint("The threat is made by their ${pos[threat.move.from]?.kind?.label ?: "piece"}."),
                         Hint("That piece is ringed.", BoardOverlay(marks = listOf(SquareMark(threat.move.from, Coach.Threat, MarkStyle.RING)))),
                     ),
-                    "If you passed, ${them.label} would play ${threat.san}: ${threat.severity.lowercase()}. That's why R (Reply) comes first in RADAR.",
+                    "Their threat: if you ignore it, next move ${them.label} plays ${threat.san}: ${threat.severity.lowercase()}. That's why R (Reply) comes first in RADAR.",
                     BoardOverlay(arrows = listOf(Arrow(threat.move.from, threat.move.to, Coach.Threat))),
                 ),
             )
@@ -173,7 +173,7 @@ class ScanViewModel @Inject constructor(
                 Teach(
                     lastTip + " A real threat wins material or attacks the king. If nothing like that exists, answer No.",
                     listOf(Hint("Look at their pieces that attack yours: is any of your pieces attacked more times than defended?")),
-                    threat?.let { "No real threat: their best 'free move' would be ${it.san}, which gains little. You can play your own plan." } ?: "No real threat here.",
+                    threat?.let { "No real threat: even their best follow-up, ${it.san}, gains little. You can play your own plan." } ?: "No real threat here.",
                     threat?.let { BoardOverlay(arrows = listOf(Arrow(it.move.from, it.move.to, Coach.Calm, dashed = true))) } ?: BoardOverlay.EMPTY,
                 ),
             )

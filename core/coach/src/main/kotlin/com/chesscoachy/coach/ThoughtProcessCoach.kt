@@ -49,10 +49,10 @@ object ThoughtProcessCoach {
             if (report.inCheck) f += "You are in check: every legal reply is forced. Find all three ways out (move, block, capture)."
             if (threat != null) {
                 if (threat.isReal) {
-                    f += "If you passed, ${them.label} plays ${threat.san}: ${threat.severity.lowercase()}."
+                    f += "Their threat: if you ignore it, next move ${them.label} plays ${threat.san} — ${threat.severity.lowercase()}."
                     h += Highlight(HighlightKind.THREAT, from = threat.move.from, to = threat.move.to, label = "!")
                 } else {
-                    f += "No serious threat: their best 'free move' would be ${threat.san}. You can play your own plan."
+                    f += "No serious threat: even their best follow-up, ${threat.san}, gains little. You can play your own plan."
                 }
             }
             report.enPriseOf(me).forEach {
@@ -227,7 +227,7 @@ object ThoughtProcessCoach {
         }
         val asks = mutableListOf<String>()
         when (blindspot) {
-            Blindspot.IGNORED_THREAT -> asks += "R · Reply: \"If I pass, what do they play?\" → ${threatBefore?.san} (${threatBefore?.severity?.lowercase()})."
+            Blindspot.IGNORED_THREAT -> asks += "R · Reply: \"What is their threat — what do they play next if I ignore it?\" → ${threatBefore?.san} (${threatBefore?.severity?.lowercase()})."
             Blindspot.LOOSE_PIECES -> asks += "A · Alarms: \"Which pieces have no defender?\" → count defenders before every move."
             Blindspot.BACK_RANK -> asks += "A · Alarms: \"Does my king have luft?\" → a back-rank check was coming."
             Blindspot.KING_SAFETY -> asks += "A · Alarms: \"How many attackers vs defenders around my king?\""

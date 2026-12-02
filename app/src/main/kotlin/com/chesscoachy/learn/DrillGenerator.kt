@@ -296,13 +296,13 @@ class DrillGenerator @Inject constructor(
                 val lastSan = last?.let { runCatching { Rules.san(p.fen, it) }.getOrNull() }
                 DrillQ(
                     QType.TAP_ONE, fen, me, last,
-                    "Imagine it's ${them.label}'s move again. What would they play? Tap the square their piece moves TO (or the piece itself).",
+                    "${lastSan?.let { "${them.label} just played $it. " } ?: ""}What is ${them.label} threatening to play NEXT if you don't react? Tap the square their piece would move TO (or the attacking piece).",
                     "Start from their last move (yellow squares)${lastSan?.let { ": $it" } ?: ""}. What does that piece attack now? What line did it open behind it? What is loose on your side?",
                     listOf(
                         Hint("The threat is made by their ${pos[threat.move.from]?.kind?.label ?: "piece"}."),
                         Hint("That piece is ringed.", BoardOverlay(marks = listOf(SquareMark(threat.move.from, Coach.Threat, MarkStyle.RING)))),
                     ),
-                    "If you passed, ${them.label} plays ${threat.san}: ${threat.severity.lowercase()}. Line: ${threat.line.joinToString(" ")}.",
+                    "Their threat: if you ignore it, next move ${them.label} plays ${threat.san} — ${threat.severity.lowercase()}. Line: ${threat.line.joinToString(" ")}. Now you know what your move must deal with.",
                     BoardOverlay(arrows = listOf(Arrow(threat.move.from, threat.move.to, Coach.Threat))),
                     Blindspot.IGNORED_THREAT, squares = setOf(threat.move.from, threat.move.to),
                 )

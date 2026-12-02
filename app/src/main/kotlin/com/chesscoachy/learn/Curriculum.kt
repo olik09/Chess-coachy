@@ -106,7 +106,7 @@ object Curriculum {
                     "threat", "What do they want?", "R · Reply",
                     "Before every move, find your opponent's threat.",
                     listOf(
-                        TeachCard("The most important question in chess", "'If I passed, what would my opponent play?' This single question prevents most blunders. Start from THEIR last move: what does that piece attack now? What line did it open?", line = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5", overlay = CardOverlay.ARROWS, arrows = listOf("g5f7", "~c4f7"), rings = listOf("f7")),
+                        TeachCard("The most important question in chess", "'What is my opponent threatening to play NEXT if I ignore their move?' This single question prevents most blunders. (A trick to answer it: imagine skipping your turn — what would they love to play?) Start from THEIR last move: what does that piece attack now? What line did it open?", line = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5", overlay = CardOverlay.ARROWS, arrows = listOf("g5f7", "~c4f7"), rings = listOf("f7")),
                         TeachCard("Read the example", "White's last move Ng5 attacks f7 together with the bishop on c4. f7 is defended only by the king. If Black ignores it, Nxf7 forks queen and rook. Black must defend f7 or counter-attack (…d5!).", line = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5", overlay = CardOverlay.ARROWS, arrows = listOf("g5f7", "~f7d8", "~f7h8")),
                         TeachCard("Scholar's mate is just a threat", "Qh5 + Bc4 both hit f7: Qxf7 would be mate. Asking 'what do they want?' makes this trap impossible to fall for.", line = "1. e4 e5 2. Bc4 Nc6 3. Qh5", overlay = CardOverlay.ARROWS, arrows = listOf("h5f7", "~c4f7"), rings = listOf("f7")),
                     ),

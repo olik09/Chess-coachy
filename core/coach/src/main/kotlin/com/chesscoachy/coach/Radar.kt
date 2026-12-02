@@ -3,7 +3,7 @@ package com.chesscoachy.coach
 /**
  * RADAR — the thinking protocol this app teaches. Five sweeps, always in this order:
  *
- *  R · Reply     — What does their last move want? What would they do if I passed?
+ *  R · Reply     — What does their last move want? What do they threaten to play next?
  *  A · Alarms    — Loose pieces and king danger, for BOTH sides.
  *  D · Direct    — My checks, captures and threats (then theirs).
  *  A · Activate  — Nothing forcing? Worst piece, pawn break, golden square.
@@ -13,7 +13,7 @@ package com.chesscoachy.coach
  * Calm = Gear 1 (2–4 s), Tense = Gear 2 (5–10 s), Critical = Gear 3 (15–30 s).
  */
 enum class RadarKey(val letter: String, val title: String, val question: String, val color: Long) {
-    REPLY("R", "Reply", "What does their last move want? If I passed, what would they play?", 0xFFFF5A5F),
+    REPLY("R", "Reply", "What does their last move want? What are they threatening to play next?", 0xFFFF5A5F),
     ALARMS("A", "Alarms", "Which pieces are loose? Whose king is weaker? Check both sides.", 0xFFFF9F43),
     DIRECT("D", "Direct", "List my checks, captures and threats. Do any of them work?", 0xFF4EA8FF),
     ACTIVATE("A", "Activate", "No forcing move? Improve the worst piece or play the right pawn break.", 0xFF3DDC84),

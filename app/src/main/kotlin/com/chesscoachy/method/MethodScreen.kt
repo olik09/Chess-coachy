@@ -32,7 +32,7 @@ private val habits = mapOf(
     RadarKey.REPLY to listOf(
         "Look at the piece that just moved: what does it attack now?",
         "Look BEHIND it: which line did it open (discovered attacks)?",
-        "Ask the magic question: \"If I passed, what would they play?\"",
+        "Ask the magic question: \"What is their threat — what do they want to play NEXT if I ignore it?\"",
     ),
     RadarKey.ALARMS to listOf(
         "LPDO — Loose Pieces Drop Off. Find every undefended piece, yours and theirs.",
