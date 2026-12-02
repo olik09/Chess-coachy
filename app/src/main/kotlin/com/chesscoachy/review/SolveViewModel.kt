@@ -125,7 +125,7 @@ class SolveViewModel @Inject constructor(
             _s.update { it.copy(fen = item.fen, lastMove = item.setupMove, interactive = true) }
             started = System.currentTimeMillis()
             timer?.cancel()
-            timer = launch { while (isActive) { _s.update { it.copy(elapsedMs = System.currentTimeMillis() - started) }; delay(200) } }
+            timer = launch { while (isActive) { _s.update { it.copy(elapsedMs = System.currentTimeMillis() - started) }; delay(500) } }
         }
     }
 

@@ -1,5 +1,6 @@
 package com.chesscoachy.engine
 
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -15,7 +16,14 @@ class EngineScheduler(private val engineProvider: suspend () -> UciEngine) {
     @Volatile private var running: EnginePriority? = null
     @Volatile private var engine: UciEngine? = null
 
+    private val active = kotlinx.coroutines.flow.MutableStateFlow(true)
+
+    /** App went to the background: stop the running search and hold new ones (saves battery). */
+    fun pause() { active.value = false; engine?.requestStop() }
+    fun resume() { active.value = true }
+
     suspend fun <T> run(priority: EnginePriority = EnginePriority.COACH, block: suspend (UciEngine) -> T): T {
+        active.first { it }
         val current = running
         if (current != null && current < priority) engine?.requestStop()
         return mutex.withLock {

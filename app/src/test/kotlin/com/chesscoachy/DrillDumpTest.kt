@@ -39,8 +39,10 @@ class DrillDumpTest {
         val per = System.getenv("DRILL_DUMP")!!.toInt()
         val out = File(System.getenv("DRILL_OUT") ?: "build/drills.jsonl").apply { parentFile?.mkdirs() }.bufferedWriter()
         val only = System.getenv("DRILL_KINDS")?.split(",")?.toSet()
-        for (kind in DrillKind.entries.filter { only == null || it.name in only }) repeat(per) {
+        for (kind in DrillKind.entries.filter { only == null || it.name in only }) repeat(per) { i ->
+            val s0 = CountingTransport.searches; val b0 = CountingTransport.busyNs
             val q = generator.next(kind, listOf(900, 1100, 1300).random())
+            System.err.println("COST ${kind.name} searches=${CountingTransport.searches - s0} busyMs=${(CountingTransport.busyNs - b0) / 1_000_000}")
             out.write(buildJsonObject {
                 put("kind", kind.name); put("type", q.type.name); put("fen", q.fen); put("prompt", q.prompt)
                 put("squares", JsonArray(q.squares.map { JsonPrimitive(com.chesscoachy.chess.Sq.name(it)) }))

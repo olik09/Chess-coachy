@@ -65,8 +65,9 @@ class AppSmokeTest {
         compose.onRoot().captureRoboImage(File(out, "$name.png").path)
     }
 
-    private fun waitText(text: String, timeout: Long = 60_000) =
+    private fun waitText(text: String, timeout: Long = 60_000) = runCatching {
         compose.waitUntil(timeout) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }.onFailure { runCatching { shot("FAIL_waiting_for_${text.filter(Char::isLetterOrDigit)}") }; throw it }.getOrThrow()
 
     private fun click(text: String) {
         waitText(text)
@@ -117,8 +118,11 @@ class AppSmokeTest {
         back()
 
         scrollTo("Thought Funnel"); click("Thought Funnel")
-        waitText("Opponent's intent", 90_000); shot("05_funnel_threat")
-        click("No real threat"); waitText("Next: candidates", 90_000); shot("06_funnel_verdict")
+        compose.waitUntil(90_000) { listOf("Opponent's intent", "Candidates (CCT").any { t -> compose.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty() } }
+        if (compose.onAllNodesWithText("Opponent's intent", substring = true).fetchSemanticsNodes().isNotEmpty()) {
+            // (A position where you're in check skips straight to candidates.)
+            shot("05_funnel_threat"); click("No real threat"); waitText("Next: candidates", 90_000); shot("06_funnel_verdict")
+        }
         back()
 
         scrollTo("Structure Lab"); click("Structure Lab"); waitText("Carlsbad"); shot("07_structures")

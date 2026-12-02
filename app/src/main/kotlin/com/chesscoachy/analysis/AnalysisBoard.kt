@@ -110,7 +110,7 @@ class AnalysisViewModel @Inject constructor(
         analyse()
     }
 
-    private fun analyse() {
+    private fun analyse(deep: Boolean = false) {
         job?.cancel()
         val fen = _s.value.fen
         _s.update { it.copy(lines = emptyList(), depth = 0, thinking = true, threat = null) }
@@ -118,7 +118,7 @@ class AnalysisViewModel @Inject constructor(
         job = viewModelScope.launch {
             runCatching {
                 scheduler.run(EnginePriority.COACH) { e ->
-                    e.analyze(fen, depth = 26, multiPv = 3) { a ->
+                    e.analyze(fen, depth = if (deep) 30 else 22, movetimeMs = if (deep) 20_000 else 5_000, multiPv = 3) { a ->
                         _s.update { st -> if (st.fen == fen) st.copy(lines = a.lines, depth = a.lines.minOfOrNull { it.depth } ?: 0) else st }
                     }
                 }
@@ -148,6 +148,9 @@ class AnalysisViewModel @Inject constructor(
         _s.update { it.copy(index = ni) }
         analyse()
     }
+
+    /** User asked for more: one longer search on this position only. */
+    fun deeper() = analyse(deep = true)
 
     fun flip() = _s.update { it.copy(orientation = it.orientation.opposite) }
     fun toggleArrows() = _s.update { it.copy(showArrows = !it.showArrows) }
@@ -232,7 +235,8 @@ fun AnalysisScreen(fenArg: String, onBack: () -> Unit, vm: AnalysisViewModel = h
                         }
                     }
                 }
-                Text("Depth ${s.depth}. Stockfish 17.1 runs on your phone and keeps searching deeper while you look.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                Text("Depth ${s.depth}. Stockfish 17.1 runs on your phone; it stops after a few seconds to save battery.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                if (!s.thinking && s.lines.isNotEmpty()) OutlinedButton(onClick = vm::deeper, modifier = Modifier.padding(top = 4.dp)) { Text("Think deeper (20 s)") }
             }
             if (s.line.size > 1) MoveList(s.line, s.index, vm::nav)
             Spacer(Modifier.height(24.dp))

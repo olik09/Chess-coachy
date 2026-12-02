@@ -166,7 +166,7 @@ class TrapsViewModel @Inject constructor(
     private fun startTimer() {
         timer?.cancel()
         moveStart = System.currentTimeMillis()
-        timer = viewModelScope.launch { while (isActive) { _s.update { it.copy(moveMs = System.currentTimeMillis() - moveStart) }; delay(100) } }
+        timer = viewModelScope.launch { while (isActive) { _s.update { it.copy(moveMs = System.currentTimeMillis() - moveStart) }; delay(500) } }
     }
 
     fun move(mv: Mv) {

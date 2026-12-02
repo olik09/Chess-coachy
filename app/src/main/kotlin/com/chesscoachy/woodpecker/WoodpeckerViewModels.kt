@@ -124,7 +124,7 @@ class WoodpeckerRunViewModel @Inject constructor(
             _s.update { it.copy(fen = p.startFen, lastMove = p.setupMove, interactive = true) }
             started = System.currentTimeMillis()
             timer?.cancel()
-            timer = launch { while (isActive) { _s.update { it.copy(elapsedMs = System.currentTimeMillis() - started) }; delay(100) } }
+            timer = launch { while (isActive) { _s.update { it.copy(elapsedMs = System.currentTimeMillis() - started) }; delay(500) } }
         }
     }
 

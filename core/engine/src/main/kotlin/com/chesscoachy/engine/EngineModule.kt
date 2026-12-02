@@ -28,7 +28,8 @@ class AndroidEngineFactory(private val context: Context) {
         NativeStockfish.nativeStart(dir.absolutePath)
         val cores = Runtime.getRuntime().availableProcessors()
         UciEngine(NativeStockfish).also {
-            it.handshake(threads = (cores / 2).coerceIn(1, 4), hashMb = 64)
+            // 2 threads max: phone big cores throttle and heat up fast; drills only need depth ~13.
+            it.handshake(threads = (cores / 4).coerceIn(1, 2), hashMb = 32)
             engine = it
         }
     }

@@ -20,7 +20,7 @@ object TestEngineModule {
     fun scheduler(): EngineScheduler {
         var engine: UciEngine? = null
         return EngineScheduler {
-            engine ?: UciEngine(ProcessTransport(File(System.getenv("STOCKFISH_BIN")!!))).also {
+            engine ?: UciEngine(CountingTransport(ProcessTransport(File(System.getenv("STOCKFISH_BIN")!!)))).also {
                 it.handshake(threads = 2, hashMb = 32)
                 engine = it
             }
@@ -29,4 +29,13 @@ object TestEngineModule {
 
     @Provides @Singleton
     fun threatProbe(s: EngineScheduler) = ThreatProbe(s)
+}
+
+/** Counts searches and engine-busy time (go → bestmove) so tests can measure engine cost. */
+class CountingTransport(private val inner: com.chesscoachy.engine.EngineTransport) : com.chesscoachy.engine.EngineTransport by inner {
+    override fun send(cmd: String) { if (cmd.startsWith("go")) { searches++; started = System.nanoTime() }; inner.send(cmd) }
+    override fun readLine(timeoutMs: Int): String? = inner.readLine(timeoutMs).also {
+        if (it != null && it.startsWith("bestmove")) busyNs += System.nanoTime() - started
+    }
+    companion object { @Volatile var searches = 0; @Volatile var busyNs = 0L; private var started = 0L }
 }

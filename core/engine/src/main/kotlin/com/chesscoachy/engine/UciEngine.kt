@@ -78,6 +78,8 @@ class UciEngine(private val transport: EngineTransport) {
             movetimeMs?.let { append(" movetime $it") }
             nodes?.let { append(" nodes $it") }
             if (depth == null && movetimeMs == null && nodes == null) append(" depth 12")
+            // Battery guard: no search may run longer than this, whatever depth was asked for.
+            if (movetimeMs == null) append(" movetime $MAX_SEARCH_MS")
             if (searchMoves.isNotEmpty()) append(" searchmoves ").append(searchMoves.joinToString(" "))
         }
         val lines = HashMap<Int, PvLine>()
@@ -123,6 +125,7 @@ class UciEngine(private val transport: EngineTransport) {
     }
 
     companion object {
+        const val MAX_SEARCH_MS = 4000
         fun parseInfo(line: String): PvLine? {
             val t = line.split(" ")
             var depth = 0; var multipv = 1; var cp: Int? = null; var mate: Int? = null
