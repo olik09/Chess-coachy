@@ -154,10 +154,10 @@ class FunnelViewModel @Inject constructor(
             val correct = if (real) tapped != null && (tapped == t!!.move.to || tapped == t.move.from) else tapped == null
             val verdict = when {
                 t == null -> "Couldn't evaluate the threat."
-                real && correct -> "✓ Yes! Their threat: if you ignore it, next move they play ${t.san} — ${t.severity.lowercase()}."
-                real -> "✗ They threaten ${t.san} next move: ${t.severity.lowercase()}. Always ask 'what is their threat?' before your own move."
-                correct -> "✓ Right: no real threat (even their best follow-up, ${t.san}, gains little). You may play your own ideas."
-                else -> "✗ No real threat here — even their best follow-up, ${t.san}, gains little. Don't defend against ghosts."
+                real && correct -> "✓ Yes! " + com.chesscoachy.coach.MoveExplainer.threatStory(_s.value.rootFen, t)
+                real -> "✗ They DO have a threat. " + com.chesscoachy.coach.MoveExplainer.threatStory(_s.value.rootFen, t) + "\nAlways ask 'what is their threat?' before your own move."
+                correct -> "✓ Right: no real threat. " + com.chesscoachy.coach.MoveExplainer.threatStory(_s.value.rootFen, t)
+                else -> "✗ No real threat here. " + com.chesscoachy.coach.MoveExplainer.threatStory(_s.value.rootFen, t) + "\nDon't defend against ghosts."
             }
             _s.update { it.copy(threat = t, threatVerdict = verdict, threatCorrect = correct, waitingEngine = false) }
             repo.record(Module.FUNNEL, "${_s.value.puzzle?.id}:threat", correct, 0, Blindspot.IGNORED_THREAT)

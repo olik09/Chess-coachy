@@ -23,7 +23,7 @@ import com.chesscoachy.ui.theme.Coach
 fun WhyItWorks(startFen: String, solution: List<Mv>, current: Int?, progressive: Boolean = false, onStep: ((Int) -> Unit)? = null) {
     val solver = remember(startFen) { Rules.sideToMove(startFen) }
     val steps = remember(startFen, solution) { runCatching { MoveExplainer.explainLine(startFen, solution, solver) }.getOrDefault(emptyList()) }
-    val summary = remember(startFen, solution) { runCatching { MoveExplainer.summary(startFen, solution, solver) }.getOrDefault("") }
+    val summary = remember(startFen, solution) { runCatching { MoveExplainer.summary(startFen, solution, solver, verifiedWin = true) }.getOrDefault("") }
     if (steps.isEmpty()) return
     SectionCard {
         Text("🧠 Why it works — move by move", style = MaterialTheme.typography.titleMedium)

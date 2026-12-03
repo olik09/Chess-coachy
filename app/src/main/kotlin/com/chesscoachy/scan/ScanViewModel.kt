@@ -129,8 +129,8 @@ class ScanViewModel @Inject constructor(
             val analysisJob = async(Dispatchers.Default) {
                 val rep = BoardAnalyzer.analyze(fen)
                 report = rep
-                threat = runCatching { threatProbe.probe(fen, depth = 10) }.getOrNull()
-                analysis = runCatching { scheduler.analyze(fen, depth = 11, multiPv = 2) }.getOrNull()
+                threat = runCatching { threatProbe.probe(fen, depth = 14) }.getOrNull()
+                analysis = runCatching { scheduler.analyze(fen, depth = 16, multiPv = 2) }.getOrNull()
             }
             if (!_state.value.learn) for (sec in s.scanSeconds downTo 1) {
                 _state.update { it.copy(secondsLeft = sec) }
@@ -144,6 +144,28 @@ class ScanViewModel @Inject constructor(
             questionStarted = System.currentTimeMillis()
             _state.update { it.copy(phase = ScanPhase.QUIZ, questions = qs, index = 0, scan = scan) }
         }
+    }
+
+    /** Their most dangerous try ("if it were their move"), explained move by move. */
+    private fun threatStory(fen: String, t: Threat): String {
+        val nullFen = Rules.nullMoveFen(fen) ?: return t.san
+        val moves = Rules.parseSanLine(nullFen, t.line.joinToString(" ")) ?: listOf(t.move)
+        return com.chesscoachy.coach.MoveExplainer.narrate(nullFen, moves.take(4), theirs = true)
+    }
+
+    /** Stockfish's best line for YOU, explained — always shown, highlighted when it's decisive. */
+    private fun yourBestStory(fen: String): String {
+        val a = analysis ?: return ""
+        val best = a.best ?: return ""
+        val pv = best.pv.take(5).map(com.chesscoachy.chess.Mv::fromUci)
+        if (pv.isEmpty()) return ""
+        val decisive = (best.mate ?: 0) > 0 || (best.score >= 300 && a.onlyMoveGap >= 150)
+        val head = when {
+            (best.mate ?: 0) > 0 -> "⚡ Don't miss YOUR chance: you have a forced mate in ${best.mate}!"
+            decisive -> "⚡ Don't miss YOUR chance: Stockfish finds a winning blow (${"%+.1f".format(best.score / 100.0)})."
+            else -> "Your move — Stockfish's choice (${"%+.1f".format(best.score / 100.0)} for you):"
+        }
+        return "\n\n$head\n" + com.chesscoachy.coach.MoveExplainer.narrate(fen, pv, verifiedWin = decisive)
     }
 
     private fun buildQuestions(r: PositionReport, threat: Threat?, temp: Temperature, fen: String, lastSan: String?): List<ScanQuestion> {
@@ -163,7 +185,8 @@ class ScanViewModel @Inject constructor(
                         Hint("The threat is made by their ${pos[threat.move.from]?.kind?.label ?: "piece"}."),
                         Hint("That piece is ringed.", BoardOverlay(marks = listOf(SquareMark(threat.move.from, Coach.Threat, MarkStyle.RING)))),
                     ),
-                    "Their threat: if you ignore it, next move ${them.label} plays ${threat.san}: ${threat.severity.lowercase()}. That's why R (Reply) comes first in RADAR.",
+                    com.chesscoachy.coach.MoveExplainer.threatStory(fen, threat) +
+                        "\nThat's why R (Reply) comes first in RADAR: deal with this before your own plans." + yourBestStory(fen),
                     BoardOverlay(arrows = listOf(Arrow(threat.move.from, threat.move.to, Coach.Threat))),
                 ),
             )
@@ -173,7 +196,9 @@ class ScanViewModel @Inject constructor(
                 Teach(
                     lastTip + " A real threat wins material or attacks the king. If nothing like that exists, answer No.",
                     listOf(Hint("Look at their pieces that attack yours: is any of your pieces attacked more times than defended?")),
-                    threat?.let { "No real threat: even their best follow-up, ${it.san}, gains little. You can play your own plan." } ?: "No real threat here.",
+                    (threat?.let {
+                        "No real threat. " + com.chesscoachy.coach.MoveExplainer.threatStory(fen, it)
+                    } ?: "No real threat: ${them.label} has no capture or check that wins anything.") + yourBestStory(fen),
                     threat?.let { BoardOverlay(arrows = listOf(Arrow(it.move.from, it.move.to, Coach.Calm, dashed = true))) } ?: BoardOverlay.EMPTY,
                 ),
             )

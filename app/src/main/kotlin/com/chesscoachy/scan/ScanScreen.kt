@@ -114,6 +114,7 @@ fun ScanScreen(onBack: () -> Unit, mode: String = "learn", onAnalyze: (String) -
                             Text("Why: ${q.teach.why}", style = MaterialTheme.typography.bodyMedium)
                             Text("📘 Next time: ${q.teach.tip}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                         }
+                        androidx.compose.material3.OutlinedButton(onClick = { onAnalyze(s.fen) }, modifier = Modifier.fillMaxWidth()) { Text("🔍 Check it yourself with Stockfish") }
                         Button(onClick = vm::continueQuiz, modifier = Modifier.fillMaxWidth()) { Text(if (s.index + 1 >= s.questions.size) "See the full scan ▶" else "Next question ▶") }
                     } else if (s.learn) {
                         HintLadder(q.teach.hints, s.hintsUsed, vm::hint, tip = q.teach.tip)

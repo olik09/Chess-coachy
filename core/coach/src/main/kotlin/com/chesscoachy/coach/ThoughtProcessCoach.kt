@@ -49,10 +49,10 @@ object ThoughtProcessCoach {
             if (report.inCheck) f += "You are in check: every legal reply is forced. Find all three ways out (move, block, capture)."
             if (threat != null) {
                 if (threat.isReal) {
-                    f += "Their threat: if you ignore it, next move ${them.label} plays ${threat.san} — ${threat.severity.lowercase()}."
+                    f += "Their threat. " + runCatching { MoveExplainer.threatStory(report.fen, threat) }.getOrDefault("${threat.san} — ${threat.severity.lowercase()}.")
                     h += Highlight(HighlightKind.THREAT, from = threat.move.from, to = threat.move.to, label = "!")
                 } else {
-                    f += "No serious threat: even their best follow-up, ${threat.san}, gains little. You can play your own plan."
+                    f += "No serious threat. " + runCatching { MoveExplainer.threatStory(report.fen, threat) }.getOrDefault("Their best try ${threat.san} gains little.")
                 }
             }
             report.enPriseOf(me).forEach {

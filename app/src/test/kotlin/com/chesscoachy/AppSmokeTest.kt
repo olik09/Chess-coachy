@@ -130,7 +130,7 @@ class AppSmokeTest {
         back(); back()
 
         scrollTo("Analysis board"); click("Analysis board"); waitText("Stockfish's top lines"); waitText("Eval +", 60_000); Thread.sleep(3000); shot("02g_analysis")
-        click("What do they threaten"); waitText("Line:", 60_000); shot("02h_analysis_threat"); back()
+        click("What do they threaten"); compose.waitUntil(60_000) { listOf("Imagine it were", "If you ignore it").any { t -> compose.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty() } }; shot("02h_analysis_threat"); back()
 
         scrollTo("3-Second Scan"); click("3-Second Scan")
         waitText("QUESTION", 90_000); shot("03_scan_learn")

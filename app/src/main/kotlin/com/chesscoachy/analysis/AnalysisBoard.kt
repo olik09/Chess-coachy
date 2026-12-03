@@ -222,8 +222,8 @@ fun AnalysisScreen(fenArg: String, onBack: () -> Unit, vm: AnalysisViewModel = h
             s.threat?.let { t ->
                 val c = if (t.isReal) Coach.Threat else Coach.Calm
                 SectionCard(color = c.copy(alpha = 0.12f)) {
-                    Text(if (t.isReal) "${Rules.sideToMove(fen).opposite.label} threatens ${t.san} next move (if ${Rules.sideToMove(fen).label} ignores it) — ${t.severity.lowercase()}" else "No real threat (even their best follow-up, ${t.san}, gains little).", color = c, fontWeight = FontWeight.SemiBold)
-                    Text("Line: ${t.line.joinToString(" ")}", style = MaterialTheme.typography.bodySmall)
+                    Text(if (t.isReal) "${Rules.sideToMove(fen).opposite.label} threatens ${t.san} next move (if ${Rules.sideToMove(fen).label} ignores it) — ${t.severity.lowercase()}" else "No real threat", color = c, fontWeight = FontWeight.SemiBold)
+                    Text(androidx.compose.runtime.remember(fen, t) { runCatching { com.chesscoachy.coach.MoveExplainer.threatStory(fen, t) }.getOrDefault("Line: " + t.line.joinToString(" ")) }, style = MaterialTheme.typography.bodySmall)
                 }
             }
             SectionCard {

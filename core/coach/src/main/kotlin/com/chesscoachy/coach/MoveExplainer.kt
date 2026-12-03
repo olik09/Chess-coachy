@@ -44,12 +44,38 @@ object MoveExplainer {
     }
 
     /** Full annotated text: one paragraph per move plus the result. */
-    fun narrate(startFen: String, moves: List<Mv>, solver: PColor = Rules.sideToMove(startFen)): String {
+    /**
+     * Full annotated text. [theirs] = true tells the story from the OPPONENT's side (their threat):
+     * "you"/"they" are swapped so the reader stays "you".
+     */
+    fun narrate(startFen: String, moves: List<Mv>, solver: PColor = Rules.sideToMove(startFen), theirs: Boolean = false, verifiedWin: Boolean = false): String {
         val steps = explainLine(startFen, moves, solver)
-        return (steps.map { "${if (it.mover == solver) "▶" else "   ↳"} ${it.label} — ${it.text}" } + summary(startFen, moves, solver)).joinToString("\n")
+        val text = (steps.map { "${if (it.mover == solver) "▶" else "   ↳"} ${it.label} — ${it.text}" } + summary(startFen, moves, solver, verifiedWin)).joinToString("\n")
+        return if (theirs) swapPerson(text) else text
     }
 
-    fun summary(startFen: String, moves: List<Mv>, solver: PColor = Rules.sideToMove(startFen)): String {
+    /**
+     * Their threat (or why there is none), explained: "imagine it were their move" and the engine
+     * line move by move, told from your side.
+     */
+    fun threatStory(fen: String, t: com.chesscoachy.engine.Threat): String {
+        val them = Rules.sideToMove(fen).opposite.label
+        val nullFen = Rules.nullMoveFen(fen) ?: return t.san
+        val moves = Rules.parseSanLine(nullFen, t.line.joinToString(" ")) ?: listOf(t.move)
+        val story = narrate(nullFen, moves.take(4), theirs = true)
+        val forcing = Rules.isCapture(nullFen, t.move) || Rules.givesCheck(nullFen, t.move)
+        return if (t.isReal) "If you ignore it, $them plays ${t.san} next move — ${t.severity.lowercase()}:\n$story"
+        else if (!forcing) "Imagine it were $them's move: none of their captures or checks wins anything — their best move would be a quiet one (${t.san}). " +
+            "A real threat wins material (1.5+ pawns) or mates — so you don't need to defend; use your move."
+        else "Imagine it were $them's move: their most dangerous try is ${t.san}, and it doesn't work:\n$story\n" +
+            "Stockfish: that's only ${"%.1f".format(t.gain.coerceAtLeast(0) / 100.0)} pawns better for them than a normal move. A real threat wins material (1.5+ pawns) or mates — so you don't need to defend; use your move."
+    }
+
+    private val personSwap = mapOf("you" to "they", "they" to "you", "You" to "They", "They" to "You", "your" to "their", "their" to "your", "Your" to "Their", "Their" to "Your")
+    private fun swapPerson(t: String) = Regex("\\b(you|they|You|They|your|their|Your|Their)\\b").replace(t) { personSwap.getValue(it.value) }
+
+    /** [verifiedWin]: the line is known to win (verified puzzle / engine), so we may say so. */
+    fun summary(startFen: String, moves: List<Mv>, solver: PColor = Rules.sideToMove(startFen), verifiedWin: Boolean = false): String {
         val end = Rules.playAll(startFen, moves) ?: return ""
         if (Rules.isCheckmate(end)) return "Result: checkmate."
         val before = balance(Pos.fromFen(startFen), solver)
@@ -57,8 +83,8 @@ object MoveExplainer {
         val d = after - before
         return when {
             d >= 1 -> "Result: you come out ${d} point${if (d > 1) "s" else ""} of material ahead (${wonText(startFen, end, solver)})."
-            d == 0 -> "Result: material is level, but your position is now much better."
-            else -> "Result: you gave ${-d} point${if (d < -1) "s" else ""} of material for a winning attack."
+            d == 0 -> if (verifiedWin) "Result: material is level, but your position is now winning (engine-verified)." else "Result: material is level — nothing is won in this line."
+            else -> "Result: you gave ${-d} point${if (d < -1) "s" else ""} of material" + if (verifiedWin) " for a winning attack (engine-verified)." else "."
         }
     }
 
@@ -208,7 +234,7 @@ object MoveExplainer {
                 facts += "They move the attacked ${p.kind.label} out of danger."
         }
         if (Rules.isCheck(after)) facts += "Check!"
-        if (facts.isEmpty() || facts.all { it == "Check!" }) facts.add(0, "Their best defence (anything else loses even more).")
+        if (facts.isEmpty() || facts.all { it == "Check!" }) facts.add(0, "Their best reply (Stockfish's choice).")
         return facts.joinToString(" ")
     }
 }

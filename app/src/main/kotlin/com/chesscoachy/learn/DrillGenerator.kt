@@ -631,7 +631,7 @@ class DrillGenerator @Inject constructor(
             "$prompt (${Rules.sideToMove(fen).label} to move${if (themes.isNotEmpty()) " · themes: " + themes.joinToString() else ""})", tip,
             PuzzleHints.forMove(fen, p.solution.first(), p.themes),
             (if (themes.isNotEmpty()) "Key idea: ${themes.joinToString()}.\n" else "") +
-                com.chesscoachy.coach.MoveExplainer.narrate(fen, p.solution) + "\nUse ◀ ▶ to replay it.",
+                com.chesscoachy.coach.MoveExplainer.narrate(fen, p.solution, verifiedWin = true) + "\nUse ◀ ▶ to replay it.",
             BoardOverlay(arrows = listOf(Arrow(p.solution.first().from, p.solution.first().to, Coach.Good))),
             bs, solution = p.solution, puzzle = p,
         )
