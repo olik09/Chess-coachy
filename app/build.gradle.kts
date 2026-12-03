@@ -17,8 +17,8 @@ android {
         applicationId = "com.chesscoachy"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.2.3"
+        versionCode = 8
+        versionName = "1.3.0"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
@@ -85,3 +85,7 @@ dependencies {
     testImplementation(libs.hilt.android.testing)
     kspTest(libs.hilt.compiler)
 }
+
+// Unit tests run on the debug variant only: Compose UI tests need the debug-only test manifest
+// (ui-test-manifest), and the release variant compiles the very same sources.
+tasks.matching { it.name == "testReleaseUnitTest" }.configureEach { enabled = false }
