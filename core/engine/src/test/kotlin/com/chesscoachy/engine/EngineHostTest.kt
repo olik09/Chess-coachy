@@ -32,6 +32,17 @@ class EngineHostTest {
         assertThat(UciEngine.parseInfo("info depth 3 score mate -2 pv a1a2")!!.score).isLessThan(-9000)
     }
 
+    @Test fun liveUpdatesWhenFewerMovesThanMultiPv() = runBlocking {
+        val s = scheduler()
+        // White is in check with a single legal reply (Rf1): MultiPV 3 still streams it.
+        val fen = "7k/8/8/8/8/8/5RPP/r5K1 w - - 0 1"
+        val updates = mutableListOf<Analysis>()
+        val a = s.run { it.analyze(fen, depth = 10, multiPv = 3) { u -> updates += u } }
+        assertThat(com.chesscoachy.chess.Rules.legalMoves(fen)).isNotEmpty()
+        assertThat(updates).isNotEmpty()
+        assertThat(a.lines).isNotEmpty()
+    }
+
     @Test fun multiPvAnalysis() = runBlocking {
         val s = scheduler()
         val a = s.analyze(START_FEN, depth = 10, multiPv = 3)

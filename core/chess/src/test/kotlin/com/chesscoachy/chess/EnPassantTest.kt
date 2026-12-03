@@ -38,3 +38,11 @@ class EnPassantGameStateTest {
         assertThat(g.playUci("d4e3")).isNotNull()
     }
 }
+
+class GameOverTest {
+    @Test fun detectsMateAndStalemate() {
+        assertThat(Rules.gameOver("6k1/5ppp/8/8/8/8/5PPP/1q4K1 w - - 0 1")).isEqualTo("Checkmate — Black wins")
+        assertThat(Rules.gameOver("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")).isEqualTo("Stalemate — draw")
+        assertThat(Rules.gameOver(START_FEN)).isNull()
+    }
+}

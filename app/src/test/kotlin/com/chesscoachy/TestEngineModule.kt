@@ -21,7 +21,7 @@ object TestEngineModule {
         var engine: UciEngine? = null
         return EngineScheduler {
             engine ?: UciEngine(CountingTransport(ProcessTransport(File(System.getenv("STOCKFISH_BIN")!!)))).also {
-                it.handshake(threads = 2, hashMb = 32)
+                it.handshake(threads = System.getenv("ENGINE_THREADS")?.toInt() ?: 2, hashMb = 128)
                 engine = it
             }
         }

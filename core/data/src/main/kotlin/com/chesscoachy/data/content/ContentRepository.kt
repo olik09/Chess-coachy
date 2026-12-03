@@ -31,5 +31,7 @@ class ContentRepository @Inject constructor(@ApplicationContext private val cont
     suspend fun structures(): List<StructureLesson> = load("structures.json") { json.decodeFromString(it) }
     suspend fun quietPositions(): List<QuietPosition> = load("quiet_positions.json") { json.decodeFromString(it) }
     suspend fun threatPositions(): List<ThreatPosition> = load("threat_positions.json") { json.decodeFromString(it) }
+    /** Raw text of an optional content file, or null if it isn't shipped. */
+    suspend fun text(name: String): String? = runCatching { load(name) { it } }.getOrNull()
     suspend fun traps(): List<Trap> = load("traps.json") { json.decodeFromString(it) }
 }

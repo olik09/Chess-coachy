@@ -6,6 +6,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.unit.dp
@@ -46,6 +48,12 @@ class BoardEnPassantTest {
 
     private val whiteEp = Rules.playAll(START_FEN, listOf("e2e4", "a7a6", "e4e5", "d7d5").map(Mv::fromUci))!!
     private val blackEp = Rules.playAll(START_FEN, listOf("a2a3", "d7d5", "a3a4", "d5d4", "e2e4").map(Mv::fromUci))!!
+
+    @Test fun checkmateBanner() {
+        compose.setContent { ChessBoard("6k1/5ppp/8/8/8/8/5PPP/1q4K1 w - - 0 1", Modifier.size(400.dp).testTag("b")) }
+        compose.onNodeWithText("Checkmate — Black wins").assertExists()
+        compose.onNodeWithTag("b").captureRoboImage("build/screens/board_checkmate.png")
+    }
 
     @Test fun whiteTap() { assertThat(run(whiteEp, "e5", "d6", PColor.WHITE, false)).isEqualTo(Mv.fromUci("e5d6")) }
     @Test fun whiteDrag() { assertThat(run(whiteEp, "e5", "d6", PColor.WHITE, true)).isEqualTo(Mv.fromUci("e5d6")) }

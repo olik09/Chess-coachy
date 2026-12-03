@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +95,8 @@ fun ChessBoard(
     hidePieces: Boolean = false,
     theme: BoardTheme = BoardThemes.Forest,
     showCoordinates: Boolean = true,
+    /** Shows a "Checkmate" / "Stalemate" banner when the game is over in [fen]. */
+    showResult: Boolean = true,
     onSquareTap: ((Int) -> Unit)? = null,
     onMove: (Mv) -> Unit = {},
 ) {
@@ -259,6 +262,19 @@ fun ChessBoard(
                     painters[p]?.let { painter ->
                         translate(dragPos.x - sq * 0.6f, dragPos.y - sq * 0.9f) { with(painter) { draw(Size(sq * 1.2f, sq * 1.2f)) } }
                     }
+                }
+            }
+        }
+
+        val result = remember(fen) { if (showResult && !hidePieces) Rules.gameOver(fen) else null }
+        if (result != null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Surface(shape = RoundedCornerShape(14.dp), color = Color(0xE6111111)) {
+                    Text(
+                        result, color = if (result.startsWith("Checkmate")) Color(0xFFFF6B6B) else Color.White,
+                        fontWeight = FontWeight.Black, fontSize = 22.sp,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    )
                 }
             }
         }

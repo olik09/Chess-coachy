@@ -84,6 +84,8 @@ class UciEngine(private val transport: EngineTransport) {
         }
         val lines = HashMap<Int, PvLine>()
         var best: String? = null
+        val choices = if (searchMoves.isNotEmpty()) searchMoves.size else runCatching { com.chesscoachy.chess.Rules.legalMoves(fen).size }.getOrDefault(multiPv)
+        val lastPv = minOf(multiPv, choices).coerceAtLeast(1)
         searching = true
         transport.send(go)
         var stopSent = false
@@ -101,7 +103,8 @@ class UciEngine(private val transport: EngineTransport) {
                 if (line.startsWith("info") && line.contains(" pv ") && !line.contains("bound")) {
                     parseInfo(line)?.let {
                         lines[it.multipv] = it
-                        if (onUpdate != null && it.multipv == multiPv) onUpdate(Analysis(fen, lines.values.sortedBy { l -> l.multipv }, null))
+                        // Fewer legal moves than MultiPV (e.g. in check): the last line Stockfish can send.
+                        if (onUpdate != null && it.multipv == lastPv) onUpdate(Analysis(fen, lines.values.sortedBy { l -> l.multipv }, null))
                     }
                 }
             }
@@ -125,7 +128,8 @@ class UciEngine(private val transport: EngineTransport) {
     }
 
     companion object {
-        const val MAX_SEARCH_MS = 4000
+        /** Battery guard on the phone; the offline bank builder lifts it. */
+        @Volatile @JvmStatic var MAX_SEARCH_MS = 4000
         fun parseInfo(line: String): PvLine? {
             val t = line.split(" ")
             var depth = 0; var multipv = 1; var cp: Int? = null; var mate: Int? = null

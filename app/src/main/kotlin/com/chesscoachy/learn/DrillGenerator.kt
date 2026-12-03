@@ -64,6 +64,17 @@ class DrillGenerator @Inject constructor(
     /** Engine-verified quiet middlegames: the only source for plan questions. */
     private var quietFens: List<String> = emptyList()
 
+    /** Search depth for every engine judgement. The offline bank builder raises it to 20. */
+    internal var depth = 13
+    /** Depth for explanation lines only (the verdicts themselves use [depth]). */
+    private val textDepth get() = minOf(depth, 14)
+
+    /** Runs [block] at a shallow depth: a cheap pre-filter before the deep, deciding search. */
+    private suspend fun <T> shallow(block: suspend () -> T): T {
+        val d = depth; depth = minOf(d, 12)
+        try { return block() } finally { depth = d }
+    }
+
     private suspend fun load() {
         if (positions.isNotEmpty()) return
         positions = content.scanPositions() + content.funnelPositions()
@@ -76,7 +87,25 @@ class DrillGenerator @Inject constructor(
         }.distinct()
     }
 
+    private var bank: Map<String, List<DrillBank.Entry>>? = null
+    private val recent = ArrayDeque<String>()
+    /** Set by the offline bank builder so it generates fresh questions instead of reading the bank. */
+    internal var useBank = true
+
+    private suspend fun bankFor(kind: DrillKind): List<DrillBank.Entry> {
+        if (bank == null) bank = runCatching { content.text("drill_bank.json")?.let(DrillBank::parse) }.getOrNull().orEmpty().groupBy { it.kind }
+        return bank!![kind.name].orEmpty()
+    }
+
     suspend fun next(kind: DrillKind, rating: Int): DrillQ = withContext(Dispatchers.Default) {
+        if (useBank && kind in DrillBank.KINDS) {
+            val pool = bankFor(kind)
+            if (pool.isNotEmpty()) {
+                val e = pool.filter { (it.fen + it.prompt) !in recent }.ifEmpty { pool }.random()
+                recent.addLast(e.fen + e.prompt); while (recent.size > 40) recent.removeFirst()
+                return@withContext with(DrillBank) { e.toDrill() }
+            }
+        }
         load()
         repeat(60) {
             runCatching { make(kind, rating) }.getOrNull()?.let { return@withContext it }
@@ -90,16 +119,16 @@ class DrillGenerator @Inject constructor(
     private fun pickPosition(): Puzzle = positions.random()
 
     /** Engine score (cp, side-to-move POV) of the best move, plus its line. */
-    internal suspend fun best(fen: String) = scheduler.analyze(fen, depth = 13)
+    internal suspend fun best(fen: String) = scheduler.analyze(fen, depth = depth)
 
     /** Engine score for [fen]'s side to move after being forced to play [mv]. */
     private suspend fun scoreOf(fen: String, mv: Mv): Int? =
-        runCatching { scheduler.run { it.analyze(fen, depth = 13, searchMoves = listOf(mv.uci)) }.best?.score }.getOrNull()
+        runCatching { scheduler.run { it.analyze(fen, depth = depth, searchMoves = listOf(mv.uci)) }.best?.score }.getOrNull()
 
     /** Opponent's best line after [mv], in SAN starting with [mv]. */
     private suspend fun lineAfter(fen: String, mv: Mv, plies: Int = 4): String {
         val after = Rules.play(fen, mv) ?: return ""
-        val pv = runCatching { scheduler.analyze(after, depth = 13).best?.pv }.getOrNull().orEmpty().take(plies).map(Mv::fromUci)
+        val pv = runCatching { scheduler.analyze(after, depth = textDepth).best?.pv }.getOrNull().orEmpty().take(plies).map(Mv::fromUci)
         return Rules.sanLine(fen, listOf(mv) + pv).joinToString(" ")
     }
 
@@ -127,7 +156,7 @@ class DrillGenerator @Inject constructor(
         val capScores = caps.associateWith { scoreOf(fen, it) ?: -99999 }
         val bestCap = capScores.maxByOrNull { it.value }
         val other = if (others.isEmpty()) -99999 else runCatching {
-            scheduler.run { e -> e.analyze(fen, depth = 13, searchMoves = others.map { it.uci }) }.best?.score
+            scheduler.run { e -> e.analyze(fen, depth = depth, searchMoves = others.map { it.uci }) }.best?.score
         }.getOrNull() ?: return TargetJudgement(null, null, 0, 0, capScores)
         val bc = bestCap?.value ?: -99999
         val verdict = when {
@@ -146,11 +175,11 @@ class DrillGenerator @Inject constructor(
         val after = Rules.play(fen, mv) ?: return ""
         val replies = Rules.legalMoves(after).filter { Rules.isCapture(after, it) || Rules.givesCheck(after, it) }
         if (replies.isEmpty()) return "After ${Rules.san(fen, mv)} they have no captures or checks."
-        val scored = replies.map { r -> r to (scoreOf(after, r) ?: -99999) }.sortedByDescending { it.second }.take(2)
+        val scored = shallow { replies.map { r -> r to (scoreOf(after, r) ?: -99999) } }.sortedByDescending { it.second }.take(2)
         val parts = mutableListOf<String>()
         for ((r, _) in scored) {
             val afterR = Rules.play(after, r) ?: continue
-            val cont = runCatching { scheduler.analyze(afterR, depth = 12).best?.pv }.getOrNull().orEmpty().take(2).map(Mv::fromUci)
+            val cont = runCatching { scheduler.analyze(afterR, depth = textDepth).best?.pv }.getOrNull().orEmpty().take(2).map(Mv::fromUci)
             parts += Rules.sanLine(after, listOf(r) + cont).joinToString(" ")
         }
         return "Recheck — their forcing replies after ${Rules.san(fen, mv)}: " + parts.joinToString("; ") + "."
@@ -184,7 +213,8 @@ class DrillGenerator @Inject constructor(
         return (near.ifEmpty { pool }).randomOrNull()
     }
 
-    private suspend fun make(kind: DrillKind, rating: Int): DrillQ? {
+    internal suspend fun make(kind: DrillKind, rating: Int): DrillQ? {
+        load()
         val p = pickPosition()
         // Plan questions only make sense when there is no tactic: use quiet positions for them.
         val planKind = kind in setOf(DrillKind.WORST_PIECE, DrillKind.PAWN_BREAK, DrillKind.GOLDEN)
@@ -262,6 +292,7 @@ class DrillGenerator @Inject constructor(
             DrillKind.HANGING -> {
                 val r = BoardAnalyzer.analyze(fen)
                 val t = r.enPriseOf(them).filter { it.gain >= 200 }.firstOrNull() ?: return null
+                if (depth > 13 && shallow { judgeTarget(fen, t.piece.square) }.verdict == null) return null
                 val j = judgeTarget(fen, t.piece.square)
                 val bestRoot = runCatching { best(fen) }.getOrNull()
                 val bestSan = bestRoot?.bestMove?.let { runCatching { Rules.san(fen, Mv.fromUci(it)) }.getOrNull() }
@@ -276,7 +307,7 @@ class DrillGenerator @Inject constructor(
                             "always ask which capture keeps the most pressure.)" else ""
                         DrillQ(
                             QType.TAP_ONE, fen, me, last,
-                            "One of ${them.label}'s pieces can be WON. Tap it.",
+                            "One of ${them.label}'s pieces can be captured at a profit (you come out ahead even after they recapture). Tap that piece.",
                             "Check their pieces one by one: is it attacked by you? Is it defended? Is your attacker cheaper than it? Then Recheck: does taking it open anything for them?",
                             listOf(
                                 Hint("Look at your ${t.attackers.mapNotNull { pos[it]?.kind?.label }.distinct().joinToString(" / ")} — what does it attack?"),
@@ -317,14 +348,14 @@ class DrillGenerator @Inject constructor(
                 ) else BoardOverlay(arrows = listOf(Arrow(mv.from, mv.to, Coach.Good)))
                 DrillQ(
                     QType.CHOICE, fen, me, last,
-                    "Someone suggests $san (blue arrow). Do the RECHECK: is it safe?",
+                    "Candidate move: $san (arrow). Do the RECHECK — after it, can ${them.label} win material with a capture or check?",
                     "Picture the board after $san. Then list every capture and check ${them.label} would have. Does any of them win material?",
                     listOf(Hint("After $san, look at the square the piece lands on AND the squares it stopped defending.")),
                     if (unsafe) "Blunder: ${lineAfter(fen, mv)}" + (victim?.let { " — ${them.label} wins your ${it.piece.label}." } ?: ".")
                     else "Safe: this is the engine's choice; after $san none of their checks or captures wins material.",
                     explainOv, Blindspot.NO_BLUNDER_CHECK,
                     preOverlay = BoardOverlay(arrows = listOf(Arrow(mv.from, mv.to, Coach.Forcing))),
-                    options = listOf("Safe ✓", "Blunder ✗"), correct = if (unsafe) 1 else 0,
+                    options = listOf("Safe — nothing is lost", "Blunder — it loses material"), correct = if (unsafe) 1 else 0,
                 )
             }
             DrillKind.CHECKS -> {
@@ -348,6 +379,7 @@ class DrillGenerator @Inject constructor(
                 val r = BoardAnalyzer.analyze(fen)
                 val targets = r.captures.filter { it.see >= 200 }.map { it.mv.to }.distinct().take(2)
                 if (targets.isEmpty()) return null
+                if (depth > 13 && targets.none { shallow { judgeTarget(fen, it) }.verdict != null }) return null
                 val judged = targets.map { it to judgeTarget(fen, it) }
                 val win = judged.firstOrNull { it.second.verdict == TargetVerdict.WIN }
                 if (win == null) {
@@ -358,12 +390,12 @@ class DrillGenerator @Inject constructor(
                 }
                 val j = win.second
                 // Accept every capture of that piece that is (nearly) as good as the best one.
-                val good = j.captureScores.filter { j.bestCaptureScore - it.value <= 60 }.keys
+                val good = j.captureScores.filter { j.bestCaptureScore - it.value <= 25 }.keys
                 val worse = j.captureScores.filter { j.bestCaptureScore - it.value > 150 }.keys
                 val cap = j.bestCapture!!
                 DrillQ(
                     QType.FIND_MOVES, fen, me, last,
-                    "Play a capture that WINS material.",
+                    "Play the capture that WINS material (make the move on the board).",
                     "For each capture, count: what you take minus what you lose if they take back. Choose the capturing piece carefully. Then Recheck: what can they capture or check afterwards?",
                     listOf(
                         Hint("The target is their ${pos[win.first]?.kind?.label ?: "piece"}."),
@@ -389,39 +421,68 @@ class DrillGenerator @Inject constructor(
                 val r = BoardAnalyzer.analyze(fen)
                 val mine = r.activity.filter { it.piece.color == me }.sortedBy { it.score }
                 if (mine.size < 3) return null
-                val ans = mine.take(2)
-                val top3 = runCatching { scheduler.analyze(fen, depth = 12, multiPv = 3) }.getOrNull()
-                val topMoves = top3?.lines?.mapNotNull { it.move?.let(Mv::fromUci) }.orEmpty()
-                val improving = topMoves.firstOrNull { m -> ans.any { it.piece.square == m.from } }
-                val engineNote = if (topMoves.isEmpty()) "" else " Engine's top moves: " + topMoves.joinToString { Rules.san(fen, it) } +
-                    (improving?.let { " — ${Rules.san(fen, it)} improves exactly that piece." } ?: ".")
+                val worst2 = mine.take(2).map { it.piece.square }.toSet()
+                if (depth > 13) {  // cheap shallow pre-filter before the deep search
+                    val quick = runCatching { scheduler.analyze(fen, depth = 11) }.getOrNull()?.best?.move?.let(Mv::fromUci) ?: return null
+                    if (quick.from !in worst2) return null
+                }
+                val top3 = runCatching { scheduler.analyze(fen, depth = depth, multiPv = 3) }.getOrNull() ?: return null
+                val bestMv = top3.best?.move?.let(Mv::fromUci) ?: return null
+                // Only ask when Stockfish's best move is a QUIET move of one of the two least active
+                // pieces that really gives it more squares: then "worst piece" and "best move" agree.
+                val ans = mine.take(2).firstOrNull { it.piece.square == bestMv.from } ?: return null
+                if (Rules.isCapture(fen, bestMv) || Rules.givesCheck(fen, bestMv)) return null
+                if (top3.lines.size >= 2 && top3.onlyMoveGap >= 100) return null
+                val afterMob = Rules.play(fen, bestMv)?.let { af ->
+                    BoardAnalyzer.analyze(af).activity.firstOrNull { it.piece.square == bestMv.to }?.mobility
+                } ?: return null
+                if (afterMob <= ans.mobility) return null
+                val bestSan = Rules.san(fen, bestMv)
+                val tops = top3.lines.mapNotNull { l -> l.move?.let { "${Rules.san(fen, Mv.fromUci(it))} (${"%+.1f".format(l.score / 100.0)})" } }
                 DrillQ(
                     QType.TAP_ONE, fen, me, last,
-                    "Tap your WORST-placed piece (knights, bishops, rooks, queen).",
+                    "Which of your pieces is WORST placed and should move first? Tap it (knights, bishops, rooks, queen).",
                     "Count each piece's safe squares. Typical culprits: knight on the rim, bishop blocked by its own pawns, undeveloped piece, rook behind its own pawn.",
-                    listOf(Hint("It has only ${ans.first().mobility} safe square(s).")),
-                    "Least active: " + mine.take(3).joinToString { "${it.piece.label} (${it.mobility} safe squares${if (it.reasons.isNotEmpty()) ", " + it.reasons.joinToString() else ""})" } +
-                        ". This position is quiet (engine-checked), so improving it is a good plan." + engineNote,
-                    BoardOverlay(marks = ans.map { SquareMark(it.piece.square, Coach.Worst, MarkStyle.CORNER) }),
-                    Blindspot.PASSIVE_PLAN, squares = ans.map { it.piece.square }.toSet(),
+                    listOf(
+                        Hint("It has only ${ans.mobility} safe square(s)."),
+                        Hint("It is your ${ans.piece.kind.label}."),
+                    ),
+                    "Your ${ans.piece.label} is the worst piece (${ans.mobility} safe squares${if (ans.reasons.isNotEmpty()) ", " + ans.reasons.joinToString() else ""}). " +
+                        "Stockfish's best move is $bestSan — it improves exactly that piece (${ans.mobility} → $afterMob safe squares). Top moves (your view): ${tops.joinToString()}. " +
+                        "In quiet positions the plan is simple: find your worst piece and give it a better square.",
+                    BoardOverlay(marks = listOf(SquareMark(ans.piece.square, Coach.Worst, MarkStyle.CORNER)), arrows = listOf(Arrow(bestMv.from, bestMv.to, Coach.Good))),
+                    Blindspot.PASSIVE_PLAN, squares = setOf(ans.piece.square),
                 )
             }
             DrillKind.PAWN_BREAK -> {
                 val r = BoardAnalyzer.analyze(fen)
                 val br = r.pawnBreaks.getValue(me)
-                if (br.isEmpty()) return null
-                val bestScore = runCatching { best(fen).best?.score }.getOrNull() ?: return null
-                val judged = br.take(4).map { it to (scoreOf(fen, it.mv) ?: -9999) }
-                val good = judged.filter { bestScore - it.second <= 80 }.map { it.first }
-                val bad = judged.filter { bestScore - it.second > 150 }
-                if (good.isEmpty()) return null
+                if (br.isEmpty() || br.size > 4) return null
+                if (depth > 13) {  // cheap shallow pre-filter before the deep search
+                    val quick = runCatching { scheduler.analyze(fen, depth = 11, multiPv = 3) }.getOrNull() ?: return null
+                    if (quick.lines.none { l -> br.any { it.mv.uci == l.move } }) return null
+                }
+                val top3 = runCatching { scheduler.analyze(fen, depth = depth, multiPv = 3) }.getOrNull() ?: return null
+                val bestScore = top3.best?.score ?: return null
+                val topMoves = top3.lines.mapNotNull { it.move?.let(Mv::fromUci) }
+                val judged = br.map { it to (scoreOf(fen, it.mv) ?: return null) }
+                val good = judged.filter { (b, sc) -> b.mv in topMoves && bestScore - sc <= 25 }.map { it.first }
+                val bad = judged.filter { bestScore - it.second >= 150 }
+                // Every break must be clearly good or clearly bad — no grey zone, no ambiguity.
+                if (good.isEmpty() || good.size + bad.size != judged.size) return null
+                if (good.map { it.mv.from }.toSet().size != good.size) return null
+                val tops = top3.lines.mapNotNull { l -> l.move?.let { "${Rules.san(fen, Mv.fromUci(it))} (${"%+.1f".format(l.score / 100.0)})" } }
                 DrillQ(
                     QType.TAP_ONE, fen, me, last,
-                    "Tap a pawn that can make a GOOD pawn break (a push that hits an enemy pawn and doesn't lose material).",
-                    "Look at your pawns facing enemy pawns. Which one can step forward to touch an enemy pawn? Then Recheck: is the push safe?",
-                    listOf(Hint("There ${if (good.size == 1) "is 1 good break" else "are ${good.size} good breaks"}. Look near the ${Sq.fileName(Sq.file(good.first().mv.from))}-file.")),
-                    good.joinToString("\n") { "${it.label}: ${it.note} — engine-approved." } +
-                        (if (bad.isNotEmpty()) "\nAvoid: " + bad.joinToString { "${it.first.label} (loses ${(bestScore - it.second) / 100.0} pawns to tactics)" } + "." else "") +
+                    "PAWN BREAK: one of your pawns should step forward to attack an enemy pawn. Tap the pawn Stockfish would push.",
+                    "A pawn break is a pawn push (not a capture) that attacks an enemy pawn and opens lines. Find your pawns that can do it, then Recheck: is the push safe?",
+                    listOf(
+                        Hint("Possible breaks: ${br.joinToString { it.label }}. Only ${if (good.size == 1) "one is" else "${good.size} are"} good."),
+                        Hint("Look on the ${Sq.fileName(Sq.file(good.first().mv.from))}-file."),
+                    ),
+                    good.joinToString("\n") { "${it.label}: ${it.note}. It is one of Stockfish's top moves." } +
+                        (if (bad.isNotEmpty()) "\nAvoid: " + bad.joinToString { "${it.first.label} (loses ${"%.1f".format((bestScore - it.second) / 100.0)} pawns)" } + "." else "") +
+                        "\nStockfish's top moves (your view): ${tops.joinToString()}." +
                         "\nBreaks open lines for your rooks and bishops.",
                     BoardOverlay(arrows = good.map { Arrow(it.mv.from, it.mv.to, Coach.Break) } + bad.map { Arrow(it.first.mv.from, it.first.mv.to, Coach.Bad, dashed = true) }),
                     Blindspot.PASSIVE_PLAN, squares = good.map { it.mv.from }.toSet(),
@@ -450,8 +511,14 @@ class DrillGenerator @Inject constructor(
                 for ((tf, tl) in pool) {
                     val rep = BoardAnalyzer.analyze(tf)
                     if (want != Temperature.CRITICAL && rep.temperature == Temperature.CRITICAL) continue
-                    val a = runCatching { scheduler.analyze(tf, depth = 12, multiPv = 2) }.getOrNull() ?: continue
-                    val th = runCatching { threatProbe.probe(tf, depth = 10) }.getOrNull()
+                    if (depth > 13) {
+                        val qa = runCatching { scheduler.analyze(tf, depth = 11, multiPv = 2) }.getOrNull() ?: continue
+                        if (com.chesscoachy.coach.ThoughtProcessCoach.refineTemperature(rep, qa, null).first != want && want != Temperature.CRITICAL) continue
+                    }
+                    val a = runCatching { scheduler.analyze(tf, depth = depth, multiPv = 2) }.getOrNull() ?: continue
+                    val th = runCatching { threatProbe.probe(tf, depth = depth - 2) }.getOrNull()
+                    if (a.lines.size >= 2 && (a.onlyMoveGap in 100..200 || a.onlyMoveGap in 30..70)) continue
+                    if (th != null && th.mateIn == null && th.gain in 180..320) continue
                     val (temp, reasons) = com.chesscoachy.coach.ThoughtProcessCoach.refineTemperature(rep, a, th)
                     if (temp != want) continue
                     val side = Rules.sideToMove(tf)
@@ -498,7 +565,7 @@ class DrillGenerator @Inject constructor(
         val tm = Mv.fromUci(pick.threat)
         val tSan = Rules.san(nullFen, tm)
         val target = com.chesscoachy.engine.ThreatProbe.describe(nullFen, tm)
-        val line = runCatching { scheduler.run { it.analyze(nullFen, depth = 12, searchMoves = listOf(tm.uci)) }.best?.pv }.getOrNull()
+        val line = runCatching { scheduler.run { it.analyze(nullFen, depth = textDepth, searchMoves = listOf(tm.uci)) }.best?.pv }.getOrNull()
             .orEmpty().take(4).map(Mv::fromUci).let { Rules.sanLine(nullFen, it) }.joinToString(" ")
         val best = Mv.fromUci(pick.best)
         val bestSan = Rules.san(fen, best)
@@ -511,7 +578,7 @@ class DrillGenerator @Inject constructor(
                 return yesNoThreat(fen, me, last, lastSan, t, pick.best)
             }
             val q = quietFens.randomOrNull() ?: return null
-            val t = runCatching { threatProbe.probe(q, depth = 14) }.getOrNull() ?: return null
+            val t = runCatching { threatProbe.probe(q, depth = depth + 1) }.getOrNull() ?: return null
             if (t.isReal || borderline(t)) return null
             return yesNoThreat(q, Rules.sideToMove(q), null, null, t)
         }

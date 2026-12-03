@@ -87,7 +87,7 @@ for it in items:
                     if bc - cs[chess.Move.from_uci(u)] > 80: bad(k, f"accepted {u} is {bc - cs[chess.Move.from_uci(u)]} worse than best capture", it)
             else:
                 best = sc(top(b, 1)[0], me)
-                san = it["prompt"].split("suggests ")[1].split(" (")[0]
+                san = it["prompt"].split("Candidate move: ")[1].split(" (")[0]
                 s = move_score(b, b.parse_san(san))
                 safe = it["correct"] == 0
                 if safe and best - s > 80: bad(k, f"'safe' {san} loses {best - s}", it)

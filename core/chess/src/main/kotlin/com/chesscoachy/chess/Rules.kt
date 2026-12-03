@@ -104,6 +104,17 @@ object Rules {
     fun isStalemate(fen: String) = board(fen).isStaleMate
     fun sideToMove(fen: String): PColor = if (fen.split(" ").getOrNull(1) == "b") PColor.BLACK else PColor.WHITE
 
+    /** "Checkmate — Black wins" / "Stalemate — draw" when the game is over in [fen], else null. */
+    fun gameOver(fen: String): String? = runCatching {
+        val b = board(fen)
+        when {
+            b.isMated -> "Checkmate — ${sideToMove(fen).opposite.label} wins"
+            b.isStaleMate -> "Stalemate — draw"
+            b.isInsufficientMaterial -> "Draw — insufficient material"
+            else -> null
+        }
+    }.getOrNull()
+
     fun givesCheck(fen: String, mv: Mv): Boolean = play(fen, mv)?.let { isCheck(it) } ?: false
     fun isCapture(fen: String, mv: Mv): Boolean {
         val pos = Pos.fromFen(fen)

@@ -116,14 +116,19 @@ class AnalysisViewModel @Inject constructor(
         _s.update { it.copy(lines = emptyList(), depth = 0, thinking = true, threat = null) }
         if (Rules.legalMoves(fen).isEmpty()) { _s.update { it.copy(thinking = false) }; return }
         job = viewModelScope.launch {
-            runCatching {
+            val final = runCatching {
                 scheduler.run(EnginePriority.COACH) { e ->
                     e.analyze(fen, depth = if (deep) 30 else 22, movetimeMs = if (deep) 20_000 else 5_000, multiPv = 3) { a ->
                         _s.update { st -> if (st.fen == fen) st.copy(lines = a.lines, depth = a.lines.minOfOrNull { it.depth } ?: 0) else st }
                     }
                 }
             }
-            _s.update { st -> if (st.fen == fen) st.copy(thinking = false) else st }
+            val done = final.getOrNull()
+            _s.update { st ->
+                if (st.fen != fen) st
+                else if (done != null && done.lines.isNotEmpty()) st.copy(thinking = false, lines = done.lines, depth = done.lines.minOf { it.depth })
+                else st.copy(thinking = false)
+            }
         }
     }
 
@@ -190,9 +195,10 @@ fun AnalysisScreen(fenArg: String, onBack: () -> Unit, vm: AnalysisViewModel = h
     }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val best = s.lines.firstOrNull()
-            val evalText = best?.let { fmt(fen, it) } ?: "…"
+            val over = androidx.compose.runtime.remember(fen) { Rules.gameOver(fen) }
+            val evalText = over ?: best?.let { fmt(fen, it) } ?: "…"
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("Eval $evalText (White's view)", Coach.Calm, filled = true)
+                Pill(if (over != null) evalText else "Eval $evalText (White's view)", if (over != null) Coach.Bad else Coach.Calm, filled = true)
                 Text("${Rules.sideToMove(fen).label} to move", style = MaterialTheme.typography.labelLarge)
             }
             val whiteEval = best?.let { whiteCp(fen, it) } ?: 0
@@ -222,7 +228,7 @@ fun AnalysisScreen(fenArg: String, onBack: () -> Unit, vm: AnalysisViewModel = h
             }
             SectionCard {
                 Text("Stockfish's top lines (tap to play the first move)", style = MaterialTheme.typography.titleSmall)
-                if (s.lines.isEmpty()) Text(if (Rules.legalMoves(fen).isEmpty()) "Game over in this position." else "Thinking…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (s.lines.isEmpty()) Text(over ?: "Thinking…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 s.lines.forEachIndexed { i, l ->
                     val san = Rules.sanLine(fen, l.pv.take(10).map(Mv::fromUci)).joinToString(" ")
                     Surface(
