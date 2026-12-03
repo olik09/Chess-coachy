@@ -134,7 +134,22 @@ private fun Theory(l: Lesson, s: LessonUi, vm: LessonViewModel, reps: Int, progr
     Pill("Lesson card ${s.cardIndex + 1} / ${l.cards.size}", Coach.Forcing, filled = true)
     Text(card.title, style = MaterialTheme.typography.headlineSmall)
     Text(card.text, style = MaterialTheme.typography.bodyLarge)
-    if (board != null) {
+    val example = s.examples[s.cardIndex]
+    if (card.example.isNotEmpty() && example != null) {
+        val idx = s.exampleIndex[s.cardIndex] ?: 1
+        val p = example.puzzle
+        val solver = com.chesscoachy.chess.Rules.sideToMove(p.startFen)
+        SectionCard(color = Coach.Forcing.copy(alpha = 0.10f)) {
+            Text("Worked example · ${solver.label} to move", style = MaterialTheme.typography.titleSmall)
+            Text("First try to find the idea yourself (10 seconds), then press ▶ to step through the solution and read why each move works.", style = MaterialTheme.typography.bodyMedium)
+        }
+        val pos = example.line[idx]
+        ChessBoard(fen = pos.fen, orientation = solver, lastMove = pos.lastMove, interactive = false)
+        NavigatorBar(idx, example.line, onIndex = { vm.exampleTo(s.cardIndex, it.coerceAtLeast(1)) })
+        com.chesscoachy.common.WhyItWorks(p.startFen, p.solution, if (idx >= 2) idx - 2 else null, progressive = true) { vm.exampleTo(s.cardIndex, it + 2) }
+    } else if (card.example.isNotEmpty()) {
+        CircularProgressIndicator()
+    } else if (board != null) {
         ChessBoard(fen = board.fen, orientation = board.orientation, lastMove = board.lastMove, interactive = false, overlay = board.overlay)
         board.caption?.let { SectionCard { Text("🔍 $it", style = MaterialTheme.typography.bodyMedium) } }
     } else if (card.line != null || card.fen != null) {

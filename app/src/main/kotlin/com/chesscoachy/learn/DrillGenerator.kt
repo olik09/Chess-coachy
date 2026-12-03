@@ -630,7 +630,8 @@ class DrillGenerator @Inject constructor(
             QType.PLAY_LINE, fen, Rules.sideToMove(fen), p.setupMove,
             "$prompt (${Rules.sideToMove(fen).label} to move${if (themes.isNotEmpty()) " · themes: " + themes.joinToString() else ""})", tip,
             PuzzleHints.forMove(fen, p.solution.first(), p.themes),
-            "Solution: " + Rules.sanLine(fen, p.solution).joinToString(" ") + ". Use ◀ ▶ to replay it and ask why each move works.",
+            (if (themes.isNotEmpty()) "Key idea: ${themes.joinToString()}.\n" else "") +
+                com.chesscoachy.coach.MoveExplainer.narrate(fen, p.solution) + "\nUse ◀ ▶ to replay it.",
             BoardOverlay(arrows = listOf(Arrow(p.solution.first().from, p.solution.first().to, Coach.Good))),
             bs, solution = p.solution, puzzle = p,
         )

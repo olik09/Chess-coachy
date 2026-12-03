@@ -96,6 +96,7 @@ fun WoodpeckerRunScreen(setId: String, onBack: () -> Unit, onAnalyze: (String) -
             )
             if (replaying) com.chesscoachy.common.NavigatorBar(s.replayIndex, s.replay, vm::replayTo)
             FeedbackBanner(s.feedback, if (s.status == false) Coach.Bad else Coach.Good)
+            if (replaying) s.puzzle?.let { p -> com.chesscoachy.common.WhyItWorks(p.startFen, p.solution, s.replayIndex - 2) { vm.replayTo(it + 2) } }
             if (s.interactive && s.status == null) com.chesscoachy.common.HintLadder(s.hints, s.hintsUsed, vm::hint, tip = if (s.cycle == 1) "Ask in order: Checks? Captures? Threats? Then look for the pattern (fork, pin, mate…). Speed comes from recognising patterns, so learn each one well in cycle 1." else null)
             if (s.status != null && !s.interactive) {
                 androidx.compose.material3.OutlinedButton(onClick = { onAnalyze(s.puzzle?.startFen ?: s.fen) }, modifier = Modifier.fillMaxWidth()) { androidx.compose.material3.Text("🔍 Analyze with Stockfish") }

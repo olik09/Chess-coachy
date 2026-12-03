@@ -109,6 +109,10 @@ private fun SolveBody(title: String, onBack: () -> Unit, vm: SolveViewModel, onA
             )
             if (replaying) com.chesscoachy.common.NavigatorBar(s.replayIndex, s.replay, vm::replayTo)
             FeedbackBanner(s.feedback, if (s.status == false) Coach.Bad else Coach.Good)
+            if (replaying) {
+                val off = if (item.setupMove != null && item.fenBeforeSetup != null) 1 else 0
+                com.chesscoachy.common.WhyItWorks(item.fen, item.solution, s.replayIndex - off - 1) { vm.replayTo(it + off + 1) }
+            }
             if (s.interactive && s.status == null) com.chesscoachy.common.HintLadder(s.hints, s.hintsUsed, vm::hint,
                 tip = "RADAR in 10 seconds: R — what do they threaten? A — what's loose? D — list your checks, captures, threats. Then pick the most forcing one that works.")
             s.ratingDelta?.let { Text("Rating ${if (it >= 0) "+" else ""}$it", color = if (it >= 0) Coach.Good else Coach.Bad) }

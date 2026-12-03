@@ -6,9 +6,11 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.hasScrollAction
@@ -71,11 +73,21 @@ class AppSmokeTest {
 
     private fun click(text: String) {
         waitText(text)
-        compose.onAllNodesWithText(text, substring = true).onFirst().performClick()
+        val node = compose.onAllNodesWithText(text, substring = true).onFirst()
+        runCatching { node.performScrollTo() }
+        node.performClick()
         compose.waitForIdle()
     }
 
     private fun back() { compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; compose.waitForIdle() }
+
+    private fun nextUntil(text: String) {
+        repeat(12) {
+            if (compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()) return
+            click("Next ▶")
+        }
+        waitText(text)
+    }
 
     private fun scrollTo(text: String) {
         compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text, substring = true))
@@ -95,7 +107,8 @@ class AppSmokeTest {
         // Learning Path: lesson cards, practice with hints, explanation
         click("Learning Path"); waitText("Your coach's plan"); shot("02a_path")
         click("Start lesson 1"); waitText("Lesson card 1"); shot("02b_lesson_card")
-        click("Next ▶"); click("Next ▶"); click("Next ▶"); waitText("Practise (8)"); shot("02c_lesson_card4")
+        click("Next ▶"); click("Next ▶"); click("Next ▶"); shot("02c_lesson_card4")
+        nextUntil("Practise (8)")
         click("Practise (8)"); waitText("Question 1", 60_000); shot("02d_practice")
         click("Need a hint"); shot("02e_hint")
         click("I don't know"); waitText("Learn from it"); shot("02f_explanation")
@@ -104,8 +117,16 @@ class AppSmokeTest {
         // Threat drill: new wording + last-move highlight
         kotlinx.coroutines.runBlocking { learnRepo.setUnlockAll(true) }
         click("Learning Path"); waitText("Your coach's plan"); scrollTo("What do they want?"); click("What do they want?")
-        waitText("Lesson card 1"); click("Next ▶"); click("Next ▶"); click("Next ▶"); click("Practise (6)")
+        waitText("Lesson card 1"); nextUntil("Practise (6)"); click("Practise (6)")
         runCatching { waitText("next move", 120_000) }.onFailure { shot("02f2_threat_FAIL"); throw it }; Thread.sleep(800); shot("02f2_threat_drill")
+        back(); back()
+
+        // Forks lesson: worked example stepped move by move
+        click("Learning Path"); waitText("Your coach's plan"); scrollTo("Forks"); click("Forks")
+        waitText("Lesson card 1"); nextUntil("Worked example")
+        waitText("Worked example", 30_000); Thread.sleep(500); shot("02i_worked_example")
+        compose.onNodeWithContentDescription("Forward").performClick(); compose.waitForIdle()
+        scrollTo("Why it works"); shot("02j_worked_example_step1")
         back(); back()
 
         scrollTo("Analysis board"); click("Analysis board"); waitText("Stockfish's top lines"); waitText("Eval +", 60_000); Thread.sleep(3000); shot("02g_analysis")

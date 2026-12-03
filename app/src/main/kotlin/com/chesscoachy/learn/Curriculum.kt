@@ -25,6 +25,11 @@ data class TeachCard(
     val arrows: List<String> = emptyList(),
     /** Squares to ring (always drawn). */
     val rings: List<String> = emptyList(),
+    /**
+     * Worked example: a real, engine-verified puzzle with one of these Lichess themes is shown
+     * and stepped through move by move with a full explanation.
+     */
+    val example: List<String> = emptyList(),
 )
 
 data class Lesson(
@@ -280,9 +285,12 @@ object Curriculum {
         ),
     )
 
-    val lessons: List<Lesson> = stages.flatMap { it.lessons }
+    val lessons: List<Lesson> = stages.flatMap { it.lessons }.map { l ->
+        val extra = LessonDepth.extra[l.id].orEmpty()
+        if (extra.isEmpty()) l else l.copy(cards = l.cards + extra)
+    }
 
     fun lesson(id: String) = lessons.firstOrNull { it.id == id }
-    fun stageOf(id: String) = stages.first { s -> s.lessons.any { it.id == id } }
+    fun stageOf(id: String) = stages.first { s -> s.lessons.any { it.id == id } }.let { st -> st.copy(lessons = st.lessons.map { l -> lesson(l.id) ?: l }) }
 }
 

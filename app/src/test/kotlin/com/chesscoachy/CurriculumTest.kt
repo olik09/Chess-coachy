@@ -45,6 +45,17 @@ class CurriculumTest {
         }
     }
 
+    @Test fun everyWorkedExampleHasVerifiedPuzzles() {
+        val dir = listOf("../core/data/src/main/assets/content", "core/data/src/main/assets/content").map(::File).first { it.exists() }
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val pool = json.decodeFromString<List<com.chesscoachy.data.content.WoodpeckerSet>>(File(dir, "woodpecker.json").readText()).flatMap { it.puzzles } +
+            json.decodeFromString<List<com.chesscoachy.data.content.Puzzle>>(File(dir, "daily_pool.json").readText())
+        for (l in Curriculum.lessons) for (c in l.cards.filter { it.example.isNotEmpty() }) {
+            val n = pool.count { p -> p.themes.any { it in c.example } && p.moves.size in 2..6 && p.rating <= 1600 }
+            assertWithMessage("${l.id}/${c.title} example pool").that(n).isAtLeast(3)
+        }
+    }
+
     /** Regressions from user reports, judged by the live engine. */
     @Test fun userReportedPositions() = runBlocking {
         assumeTrue(File(System.getenv("STOCKFISH_BIN") ?: "").exists())

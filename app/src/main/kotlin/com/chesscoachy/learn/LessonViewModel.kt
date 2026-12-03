@@ -31,6 +31,9 @@ data class LessonUi(
     val phase: LessonPhase = LessonPhase.THEORY,
     val cardIndex: Int = 0,
     val boards: List<BuiltBoard?> = emptyList(),
+    /** Worked examples by card index, and the replay position shown for each. */
+    val examples: Map<Int, WorkedExample> = emptyMap(),
+    val exampleIndex: Map<Int, Int> = emptyMap(),
     val q: DrillQ? = null,
     val loading: Boolean = false,
     val qIndex: Int = 0,
@@ -53,8 +56,11 @@ data class LessonUi(
     val nextLessonId: String? = null,
 )
 
+data class WorkedExample(val puzzle: com.chesscoachy.data.content.Puzzle, val line: List<LinePos>)
+
 @HiltViewModel
 class LessonViewModel @Inject constructor(
+    private val content: com.chesscoachy.data.content.ContentRepository,
     private val generator: DrillGenerator,
     private val learnRepo: LearnRepository,
     private val repo: TrainingRepository,
@@ -78,7 +84,24 @@ class LessonViewModel @Inject constructor(
         viewModelScope.launch {
             val boards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { l.cards.map { runCatching { CardBoards.build(it) }.getOrNull() } }
             _s.update { it.copy(boards = boards) }
+            val examples = l.cards.withIndex().filter { it.value.example.isNotEmpty() }.mapNotNull { (i, c) -> pickExample(l.id, c)?.let { i to it } }.toMap()
+            _s.update { it.copy(examples = examples, exampleIndex = examples.mapValues { 1 }) }
         }
+    }
+
+    /** A short, easy, verified puzzle with the card's theme; fixed per lesson so the text stays stable. */
+    private suspend fun pickExample(lessonId: String, c: TeachCard): WorkedExample? = runCatching {
+        val pool = (content.woodpeckerSets().flatMap { it.puzzles } + content.dailyPool())
+            .filter { p -> p.themes.any { it in c.example } && p.moves.size in 2..6 && p.rating <= 1600 }
+            .distinctBy { it.id }.sortedBy { it.id }
+        if (pool.isEmpty()) return null
+        val p = pool[Math.floorMod((lessonId + c.title).hashCode(), pool.size)]
+        WorkedExample(p, Lines.build(p.fen, p.moves.map(Mv::fromUci)))
+    }.getOrNull()
+
+    fun exampleTo(card: Int, i: Int) = _s.update { st ->
+        val ex = st.examples[card] ?: return@update st
+        st.copy(exampleIndex = st.exampleIndex + (card to i.coerceIn(0, ex.line.lastIndex)))
     }
 
     fun card(i: Int) = _s.update { it.copy(cardIndex = i.coerceIn(0, (it.lesson?.cards?.size ?: 1) - 1)) }
