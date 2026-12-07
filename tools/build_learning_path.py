@@ -337,15 +337,27 @@ if not gen_rooks: gen = []
 kinds = {"lucena": 0, "philidor": 0}
 for kind, b in gen:
     if len(result["l31"]) >= WANT or kinds[kind] >= WANT // 2 + 1: continue
-    ls = eng.analyse(b, chess.engine.Limit(depth=18), multipv=5)
-    best = sc(ls[0], b.turn); mv = ls[0]["pv"][0]
-    if b.piece_type_at(mv.from_square) != chess.ROOK: continue
-    if kind == "lucena" and best < 500: continue
-    if kind == "philidor":
-        if abs(best) > 60 or chess.square_rank(mv.to_square) != 5: continue          # rook to the 6th rank, holds the draw
-        if not any(sc(eng.analyse(b, chess.engine.Limit(depth=14), root_moves=[m]), b.turn) <= -300 for m in list(b.legal_moves)[:12]): continue
-    alts = verify(b.fen(), [mv], positional=True)
-    if alts is None: continue
+    if kind == "lucena":
+        ls = eng.analyse(b, chess.engine.Limit(depth=18), multipv=5)
+        best = sc(ls[0], b.turn); mv = ls[0]["pv"][0]
+        if b.piece_type_at(mv.from_square) != chess.ROOK or best < 500: continue
+        alts = verify(b.fen(), [mv], positional=True)
+        if alts is None: continue
+    else:
+        # Philidor: several moves hold the draw. The lesson move is the rook to the 6th rank; it must
+        # hold (within 30 cp of the best, |eval| <= 60) while a passive rook move loses (>= 3 pawns).
+        ls = eng.analyse(b, chess.engine.Limit(depth=18), multipv=10)
+        best = sc(ls[0], b.turn)
+        if abs(best) > 60: continue
+        good = [l["pv"][0] for l in ls if best - sc(l, b.turn) <= 30]
+        sixth = [m for m in good if b.piece_type_at(m.from_square) == chess.ROOK and chess.square_rank(m.to_square) == 5]
+        if not sixth or len(good) > 8: continue
+        passive = [m for m in b.legal_moves if b.piece_type_at(m.from_square) == chess.ROOK and chess.square_rank(m.to_square) == 7]
+        if not any(sc(eng.analyse(b, chess.engine.Limit(depth=16), root_moves=[m]), b.turn) <= -300 for m in passive[:6]): continue
+        mv = sixth[0]
+        deep = eng.analyse(b, chess.engine.Limit(depth=20), root_moves=[mv])
+        if abs(sc(deep, b.turn)) > 60: continue
+        alts = [sorted(m.uci() for m in good)]
     result["l31"].append(item(b.fen(), [mv], alts, 0, "generated:" + kind)); kinds[kind] += 1
 if gen_rooks: print("l31", len(result["l31"]), kinds, flush=True)
 

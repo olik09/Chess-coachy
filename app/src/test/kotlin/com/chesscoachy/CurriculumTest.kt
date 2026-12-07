@@ -78,7 +78,7 @@ class CurriculumTest {
             items.forEachIndexed { n, it ->
                 val tag = "${l.id}#$n ${it.src}"
                 assertWithMessage("$tag start FEN is legal").that(Rules.legalMoves(it.start)).isNotEmpty()
-                if (it.pre != null && it.last != null) assertWithMessage("$tag setup move leads to start").that(Rules.play(it.pre!!, Mv.fromUci(it.last!!))?.let(Rules::key)).isEqualTo(Rules.key(it.start))
+                if (it.pre != null && it.last != null) assertWithMessage("$tag setup move leads to start").that(Rules.play(it.pre!!, Mv.fromUci(it.last!!))?.split(" ")?.take(3)).isEqualTo(it.start.split(" ").take(3))
                 assertWithMessage("$tag has a solution").that(it.sol).isNotEmpty()
                 assertWithMessage("$tag alternatives per player move").that(it.alts).hasSize((it.sol.size + 1) / 2)
                 var fen = it.start

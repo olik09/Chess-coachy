@@ -135,11 +135,13 @@ class AppSmokeTest {
         val wrongMove = com.chesscoachy.chess.Rules.legalMoves(g.start).first { it !in g.accepted(0) }
         playOnBoard(wrongMove, side)
         compose.waitUntil(60_000) { compose.onAllNodesWithText("Try again", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        shot("02d_lesson_wrong"); Thread.sleep(1800)
+        shot("02d_lesson_wrong")
+        // The wrong move is shown, explained, then taken back: wait until the board is playable again.
+        compose.waitUntil(20_000) { compose.onAllNodes(hasText("Hint") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         click("Hint"); click("Hint"); click("Hint"); shot("02e_lesson_hint_arrow")
         for (i in g.sol.indices step 2) {
             playOnBoard(g.solution[i], side)
-            if (i + 2 < g.sol.size) { waitText("They reply", 10_000); Thread.sleep(400) }
+            if (i + 2 < g.sol.size) { compose.mainClock.advanceTimeBy(1500); waitText("They reply", 10_000) }
         }
         waitText("Continue", 10_000); Thread.sleep(400); shot("02f_lesson_guided_solved")
         click("Continue"); waitText("Challenge 1", 10_000); Thread.sleep(500); shot("02g_lesson_challenge")
