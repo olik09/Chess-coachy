@@ -64,9 +64,11 @@ fun CoachyNavHost() {
         }
         composable(Routes.PATH) { PathScreen(back, onLesson = { id -> nav.navigate(Routes.lesson(id)) }) }
         composable("lesson/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
-            LessonScreen(it.arguments?.getString("id").orEmpty(), back, onOpen = { route ->
-                if (route.startsWith("lesson/")) nav.navigate(route) { popUpTo(Routes.PATH) } else nav.navigate(route)
-            })
+            LessonScreen(
+                it.arguments?.getString("id").orEmpty(), onClose = back,
+                onOpenLesson = { next -> nav.navigate(Routes.lesson(next)) { popUpTo("lesson/{id}") { inclusive = true } } },
+                onAnalyze = analyze,
+            )
         }
         composable(Routes.FUNNEL) { FunnelScreen(back, onAnalyze = analyze) }
         composable(Routes.STRUCTURES) { StructuresScreen(back, onOpen = { nav.navigate(Routes.structure(it)) }, onTraps = { nav.navigate(Routes.TRAPS) }) }

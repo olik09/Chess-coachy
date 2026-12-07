@@ -6,6 +6,9 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
@@ -81,6 +84,19 @@ class AppSmokeTest {
 
     private fun back() { compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; compose.waitForIdle() }
 
+    private fun playOnBoard(mv: com.chesscoachy.chess.Mv, orientation: com.chesscoachy.chess.PColor) {
+        compose.onNodeWithTag("lessonBoard").performTouchInput {
+            val sq = width / 8f
+            fun c(s: Int): androidx.compose.ui.geometry.Offset {
+                val f = com.chesscoachy.chess.Sq.file(s); val r = com.chesscoachy.chess.Sq.rank(s)
+                return if (orientation == com.chesscoachy.chess.PColor.WHITE) androidx.compose.ui.geometry.Offset((f + .5f) * sq, (7 - r + .5f) * sq)
+                else androidx.compose.ui.geometry.Offset((7 - f + .5f) * sq, (r + .5f) * sq)
+            }
+            click(c(mv.from)); advanceEventTime(400); click(c(mv.to))
+        }
+        compose.waitForIdle()
+    }
+
     private fun nextUntil(text: String) {
         repeat(12) {
             if (compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()) return
@@ -104,30 +120,30 @@ class AppSmokeTest {
 
         click("R·A·D·A·R"); waitText("five sweeps"); shot("02_method"); back()
 
-        // Learning Path: lesson cards, practice with hints, explanation
-        click("Learning Path"); waitText("Your coach's plan"); shot("02a_path")
-        click("Start lesson 1"); waitText("Lesson card 1"); shot("02b_lesson_card")
-        click("Next ▶"); click("Next ▶"); click("Next ▶"); shot("02c_lesson_card4")
-        nextUntil("Practise (8)")
-        click("Practise (8)"); waitText("Question 1", 60_000); shot("02d_practice")
-        click("Need a hint"); shot("02e_hint")
-        click("I don't know"); waitText("Learn from it"); shot("02f_explanation")
-        back(); back()
+        // Learning Path: tiers / units / nodes
+        click("Learning Path"); waitText("TIER 1"); Thread.sleep(500); shot("02a_path")
+        back()
 
-        // Threat drill: new wording + last-move highlight
-        kotlinx.coroutines.runBlocking { learnRepo.setUnlockAll(true) }
-        click("Learning Path"); waitText("Your coach's plan"); scrollTo("What do they want?"); click("What do they want?")
-        waitText("Lesson card 1"); nextUntil("Practise (6)"); click("Practise (6)")
-        runCatching { waitText("next move", 120_000) }.onFailure { shot("02f2_threat_FAIL"); throw it }; Thread.sleep(800); shot("02f2_threat_drill")
-        back(); back()
-
-        // Forks lesson: worked example stepped move by move
-        click("Learning Path"); waitText("Your coach's plan"); scrollTo("Forks"); click("Forks")
-        waitText("Lesson card 1"); nextUntil("Worked example")
-        waitText("Worked example", 30_000); Thread.sleep(500); shot("02i_worked_example")
-        compose.onNodeWithContentDescription("Forward").performClick(); compose.waitForIdle()
-        scrollTo("Why it works"); shot("02j_worked_example_step1")
-        back(); back()
+        // Lesson 1 from the Home hero card: hook → guided (hints, wrong move, right move) → challenge
+        val items = com.chesscoachy.learn.LessonContent.parse(
+            listOf("../core/data/src/main/assets/content/learning_path.json", "core/data/src/main/assets/content/learning_path.json").map(::File).first { it.exists() }.readText(),
+        ).getValue("l01")
+        click("Start Lesson"); waitText("Before every move, scan", 30_000); Thread.sleep(600); shot("02b_lesson_hook")
+        click("Try it"); Thread.sleep(600); shot("02c_lesson_guided")
+        val g = items[1]
+        val side = com.chesscoachy.chess.Rules.sideToMove(g.start)
+        val wrongMove = com.chesscoachy.chess.Rules.legalMoves(g.start).first { it !in g.accepted(0) }
+        playOnBoard(wrongMove, side)
+        compose.waitUntil(60_000) { compose.onAllNodesWithText("Try again", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("02d_lesson_wrong"); Thread.sleep(1800)
+        click("Hint"); click("Hint"); click("Hint"); shot("02e_lesson_hint_arrow")
+        for (i in g.sol.indices step 2) {
+            playOnBoard(g.solution[i], side)
+            if (i + 2 < g.sol.size) { waitText("They reply", 10_000); Thread.sleep(400) }
+        }
+        waitText("Continue", 10_000); Thread.sleep(400); shot("02f_lesson_guided_solved")
+        click("Continue"); waitText("Challenge 1", 10_000); Thread.sleep(500); shot("02g_lesson_challenge")
+        back()
 
         scrollTo("Analysis board"); click("Analysis board"); waitText("Stockfish's top lines"); waitText("Eval +", 60_000); Thread.sleep(3000); shot("02g_analysis")
         click("What do they threaten"); compose.waitUntil(60_000) { listOf("Imagine it were", "If you ignore it").any { t -> compose.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isNotEmpty() } }; shot("02h_analysis_threat"); back()

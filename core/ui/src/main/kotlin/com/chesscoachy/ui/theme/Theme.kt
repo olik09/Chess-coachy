@@ -11,54 +11,69 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
+/** Brand palette: dark charcoal surfaces so the board pops, signature green for progress and CTAs. */
+object Brand {
+    val Background = Color(0xFF262522)
+    val Card = Color(0xFF302E2B)
+    val CardHigh = Color(0xFF3A3835)
+    val Border = Color(0xFF3D3B37)
+    val Green = Color(0xFF81B64C)
+    val GreenDark = Color(0xFF5D8A35)
+    val Red = Color(0xFFFA412D)
+    val Gold = Color(0xFFF7C631)
+    val Text = Color(0xFFFFFFFF)
+    val TextDim = Color(0xFFBABABA)
+}
+
 /** Semantic overlay colours: the same colour always means the same thinking step. */
 object Coach {
-    val Threat = Color(0xFFFF5A5F)      // R · Reply: opponent's threat
+    val Threat = Color(0xFFFA412D)      // R · Reply: opponent's threat
     val Loose = Color(0xFFFF9F43)       // A · Alarms: loose / hanging pieces
     val King = Color(0xFFE056FD)        // A · Alarms: king danger
     val Forcing = Color(0xFF4EA8FF)     // D · Direct: checks, captures, threats
-    val Golden = Color(0xFF3DDC84)      // A · Activate: golden squares
-    val Break = Color(0xFFFFC845)       // A · Activate: pawn breaks
+    val Golden = Color(0xFF81B64C)      // A · Activate: golden squares
+    val Break = Color(0xFFF7C631)       // A · Activate: pawn breaks
     val Worst = Color(0xFFB388FF)       // A · Activate: worst piece
-    val Good = Color(0xFF3DDC84)
-    val Bad = Color(0xFFFF5A5F)
+    val Good = Color(0xFF81B64C)        // best / correct
+    val Bad = Color(0xFFFA412D)         // blunder / incorrect
     val Calm = Color(0xFF6EC6FF)
-    val Tense = Color(0xFFFFC845)
-    val Critical = Color(0xFFFF5A5F)
+    val Tense = Color(0xFFF7C631)       // hints, streaks, stars
+    val Critical = Color(0xFFFA412D)
 }
 
 private val scheme = darkColorScheme(
-    primary = Color(0xFF7CDCAA),
-    onPrimary = Color(0xFF00281A),
-    primaryContainer = Color(0xFF1E3B2E),
-    onPrimaryContainer = Color(0xFFB8F5D3),
-    secondary = Color(0xFFF2C14E),
+    primary = Brand.Green,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF3B4A2C),
+    onPrimaryContainer = Color(0xFFE3F2D2),
+    secondary = Brand.Gold,
     onSecondary = Color(0xFF2E2200),
-    secondaryContainer = Color(0xFF3D3214),
-    onSecondaryContainer = Color(0xFFFFE6A8),
+    secondaryContainer = Color(0xFF4A3F1C),
+    onSecondaryContainer = Color(0xFFFFEDB0),
     tertiary = Color(0xFF8AB4FF),
     onTertiary = Color(0xFF00214F),
-    tertiaryContainer = Color(0xFF1C2D4D),
+    tertiaryContainer = Color(0xFF2C3446),
     onTertiaryContainer = Color(0xFFD7E3FF),
-    background = Color(0xFF0E1014),
-    onBackground = Color(0xFFE6E8EE),
-    surface = Color(0xFF14171D),
-    onSurface = Color(0xFFE6E8EE),
-    surfaceVariant = Color(0xFF1D2129),
-    onSurfaceVariant = Color(0xFFB4BAC6),
-    surfaceContainer = Color(0xFF181B22),
-    surfaceContainerHigh = Color(0xFF1F232B),
-    surfaceContainerHighest = Color(0xFF262B34),
-    surfaceContainerLow = Color(0xFF15181E),
-    outline = Color(0xFF3A404C),
-    outlineVariant = Color(0xFF2A2F38),
-    error = Color(0xFFFF6B6B),
+    background = Brand.Background,
+    onBackground = Brand.Text,
+    surface = Brand.Background,
+    onSurface = Brand.Text,
+    surfaceVariant = Brand.Card,
+    onSurfaceVariant = Brand.TextDim,
+    surfaceContainer = Brand.Card,
+    surfaceContainerHigh = Brand.CardHigh,
+    surfaceContainerHighest = Color(0xFF45423E),
+    surfaceContainerLow = Color(0xFF2B2926),
+    outline = Brand.Border,
+    outlineVariant = Brand.Border,
+    error = Brand.Red,
 )
 
 private val typography = Typography().let { t ->
     t.copy(
-        headlineLarge = t.headlineLarge.copy(fontWeight = FontWeight.Bold),
-        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.Bold),
+        headlineLarge = t.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
+        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.Bold),
         titleLarge = t.titleLarge.copy(fontWeight = FontWeight.SemiBold),
         titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold),
     )

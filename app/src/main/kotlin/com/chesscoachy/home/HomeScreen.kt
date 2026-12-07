@@ -103,21 +103,26 @@ fun HomeScreen(onNavigate: (String) -> Unit, vm: HomeViewModel = hiltViewModel()
                 }
             }
             item {
+                // Hero: always one tap away from the next lesson.
+                com.chesscoachy.learn.ContinueHero(com.chesscoachy.learn.PathProgress.resume(s.learn), s.learn) { id -> onNavigate(Routes.lesson(id)) }
+            }
+            item {
                 val done = com.chesscoachy.learn.Curriculum.lessons.count { it.id in s.learn.completed }
-                val total = com.chesscoachy.learn.Curriculum.lessons.size
-                val cur = com.chesscoachy.learn.Curriculum.lessons.firstOrNull { it.id !in s.learn.completed }
-                SectionCard(onClick = { onNavigate(Routes.PATH) }, color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Text("🎓 Learning Path · $done/$total lessons", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        if (done == 0) "New here? START HERE. Your coach teaches one skill at a time — from seeing the board to playing full 5+3 games — with hints and explanations at every step."
-                        else "Next: ${cur?.title ?: "all done!"} — ${cur?.goal ?: "keep playing and auditing your games."}",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    ProgressLine(done / total.toFloat(), Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.secondary)
+                SectionCard(onClick = { onNavigate(Routes.PATH) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("🗺", style = MaterialTheme.typography.headlineSmall)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Learning Path", style = MaterialTheme.typography.titleMedium)
+                            Text("$done/${com.chesscoachy.learn.Curriculum.lessons.size} lessons · 4 tiers, 900 → 2000", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(" ★ ${s.learn.stars.values.sum()}", color = com.chesscoachy.ui.theme.Brand.Gold, fontWeight = FontWeight.Bold)
+                    }
+                    com.chesscoachy.learn.GreenBar(done / com.chesscoachy.learn.Curriculum.lessons.size.toFloat(), Modifier.padding(top = 10.dp))
                 }
             }
             item {
-                SectionCard(onClick = { onNavigate(Routes.METHOD) }, color = Color(0xFF1C2433)) {
+                SectionCard(onClick = { onNavigate(Routes.METHOD) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("R·A·D·A·R", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, color = Coach.Forcing)
                         Spacer(Modifier.width(12.dp))

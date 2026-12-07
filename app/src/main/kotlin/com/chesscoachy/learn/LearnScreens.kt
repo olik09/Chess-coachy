@@ -1,6 +1,12 @@
 package com.chesscoachy.learn
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,19 +16,32 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,53 +49,59 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.chesscoachy.common.FeedbackBanner
-import com.chesscoachy.common.HintLadder
-import com.chesscoachy.common.NavigatorBar
-import com.chesscoachy.common.Pill
-import com.chesscoachy.common.ProgressLine
+import androidx.lifecycle.viewModelScope
 import com.chesscoachy.common.ScreenScaffold
-import com.chesscoachy.common.SectionCard
-import com.chesscoachy.common.overlayUpTo
 import com.chesscoachy.data.settings.LearnProgress
-import com.chesscoachy.ui.board.Arrow
-import com.chesscoachy.ui.board.BoardOverlay
+import com.chesscoachy.data.settings.LearnRepository
 import com.chesscoachy.ui.board.ChessBoard
-import com.chesscoachy.ui.board.MarkStyle
-import com.chesscoachy.ui.board.SquareMark
-import com.chesscoachy.ui.theme.Coach
+import com.chesscoachy.ui.theme.Brand
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class PathViewModel @Inject constructor(private val repo: LearnRepository) : ViewModel() {
+    val progress: StateFlow<LearnProgress> = repo.progress.stateIn(viewModelScope, SharingStarted.Eagerly, LearnProgress())
+    fun unlockTier(t: Int) = viewModelScope.launch { repo.unlockTier(t) }
+    fun setUnlockAll(b: Boolean) = viewModelScope.launch { repo.setUnlockAll(b) }
+    fun setBlitz(b: Boolean) = viewModelScope.launch { repo.setBlitzTimer(b) }
+}
+
+// ====================================================================== Learning Path
 
 @Composable
 fun PathScreen(onBack: () -> Unit, onLesson: (String) -> Unit, vm: PathViewModel = hiltViewModel()) {
     val p by vm.progress.collectAsStateWithLifecycle()
-    val total = Curriculum.lessons.size
     val done = Curriculum.lessons.count { it.id in p.completed }
-    ScreenScaffold("Learning Path", onBack, subtitle = "$done / $total lessons · from 1000 to 2000, step by step") { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                SectionCard(color = MaterialTheme.colorScheme.primaryContainer) {
-                    Text("Your coach's plan", style = MaterialTheme.typography.titleMedium)
-                    Text("Each lesson explains ONE skill with examples, then you practise it with hints until you pass ${Curriculum.PASS_PERCENT}%. Passing unlocks the next lesson. Don't skip: every skill is built on the previous one.", style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(8.dp))
-                    ProgressLine(done / total.toFloat())
-                    val cur = p.current()
-                    Button(onClick = { onLesson(cur.id) }, modifier = Modifier.padding(top = 10.dp)) { Text(if (done == 0) "Start lesson 1: ${cur.title}" else "Continue: ${cur.title}") }
-                }
+    val stars = p.stars.values.sum()
+    ScreenScaffold("Learning Path", onBack, subtitle = "$done / ${Curriculum.lessons.size} lessons · ★ $stars / ${Curriculum.lessons.size * 3}") { pad ->
+        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { ContinueHero(PathProgress.resume(p), p, onLesson) }
+            Curriculum.tiers.forEach { tier ->
+                item(key = "tier${tier.number}") { TierHeader(tier, p, onSkip = { vm.unlockTier(tier.number) }) }
+                items(tier.units, key = { "unit${it.number}" }) { u -> UnitCard(u, p, onLesson) }
             }
-            Curriculum.stages.forEach { stage ->
-                item {
-                    Column(Modifier.padding(top = 8.dp)) {
-                        Text("Stage ${stage.number} · ${stage.title}", style = MaterialTheme.typography.titleLarge)
-                        Text(stage.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            item {
+                Card {
+                    ToggleRow("Unlock all lessons", "For experienced players: open any lesson.", p.unlockAll, vm::setUnlockAll)
+                    ToggleRow("Blitz timer (Tiers 3–4)", "15–30 s per challenge to train 5+3 speed.", p.blitzTimer, vm::setBlitz)
                 }
-                items(stage.lessons) { l -> LessonRow(l, p, onLesson) }
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
@@ -84,174 +109,260 @@ fun PathScreen(onBack: () -> Unit, onLesson: (String) -> Unit, vm: PathViewModel
 }
 
 @Composable
-private fun LessonRow(l: Lesson, p: LearnProgress, onLesson: (String) -> Unit) {
-    val unlocked = p.isUnlocked(l)
-    val done = l.id in p.completed
-    val num = Curriculum.lessons.indexOf(l) + 1
-    SectionCard(onClick = if (unlocked) ({ onLesson(l.id) }) else null, color = if (!unlocked) MaterialTheme.colorScheme.surfaceContainerLow else null) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(when { done -> Coach.Good; unlocked -> Coach.Forcing; else -> MaterialTheme.colorScheme.surfaceContainerHighest }), contentAlignment = Alignment.Center) {
-                Text(if (done) "✓" else if (unlocked) "$num" else "🔒", color = Color(0xFF0E1014), fontWeight = FontWeight.Black)
+private fun Card(modifier: Modifier = Modifier, color: Color = Brand.Card, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp), color = color, shadowElevation = 2.dp,
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, Brand.Border, RoundedCornerShape(16.dp))
+            .let { m -> if (onClick != null) m.clickable(onClick = onClick) else m },
+    ) { Column(Modifier.padding(16.dp)) { content() } }
+}
+
+@Composable
+fun ContinueHero(l: PathLesson, p: LearnProgress, onLesson: (String) -> Unit) {
+    val tier = Curriculum.tierOf(l.id); val unit = Curriculum.unitOf(l.id)
+    val fresh = p.completed.isEmpty()
+    Card(color = Brand.CardHigh, onClick = { onLesson(l.id) }) {
+        Text(if (fresh) "START HERE" else "UP NEXT", color = Brand.Green, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(Brand.Green), contentAlignment = Alignment.Center) {
+                Text(unit.icon, fontSize = 24.sp)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(l.title, style = MaterialTheme.typography.titleMedium, color = if (unlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(l.goal, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Pill(l.radar, Coach.Forcing)
-                p.best[l.id]?.let { Text("best $it%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Text("Lesson ${l.number} · ${l.title}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Brand.Text)
+                Text("Unit ${unit.number}: ${unit.title} · ${l.minutes} min", style = MaterialTheme.typography.bodySmall, color = Brand.TextDim)
             }
         }
+        GreenBar(PathProgress.tierProgress(tier, p), Modifier.padding(top = 12.dp))
+        Button(
+            onClick = { onLesson(l.id) }, colors = ButtonDefaults.buttonColors(containerColor = Brand.Green, contentColor = Color.White),
+            shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(52.dp),
+        ) { Text(if (fresh) "Start Lesson" else "Continue Lesson", fontWeight = FontWeight.Black, fontSize = 17.sp) }
     }
 }
 
 @Composable
-fun LessonScreen(id: String, onBack: () -> Unit, onOpen: (String) -> Unit, vm: LessonViewModel = hiltViewModel()) {
+fun GreenBar(progress: Float, modifier: Modifier = Modifier) {
+    LinearProgressIndicator(
+        progress = { progress.coerceIn(0f, 1f) }, color = Brand.Green, trackColor = Brand.Border,
+        modifier = modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+    )
+}
+
+@Composable
+private fun TierHeader(t: Tier, p: LearnProgress, onSkip: () -> Unit) {
+    val locked = !PathProgress.isUnlocked(t.lessons.first().id, p)
+    Column(Modifier.padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("TIER ${t.number} · ${t.elo}", color = Brand.Green, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge)
+                Text(t.title, style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
+            }
+            Text("★ ${PathProgress.starsIn(t, p)}/${t.lessons.size * 3}", color = Brand.Gold, fontWeight = FontWeight.Bold)
+        }
+        GreenBar(PathProgress.tierProgress(t, p), Modifier.padding(top = 8.dp))
+        if (t.timed) Text("⏱ Optional blitz timer in this tier", style = MaterialTheme.typography.labelSmall, color = Brand.TextDim, modifier = Modifier.padding(top = 4.dp))
+        if (locked) TextButton(onClick = onSkip) { Text("Skip ahead: unlock Tier ${t.number}", color = Brand.Gold) }
+    }
+}
+
+@Composable
+private fun UnitCard(u: PathUnit, p: LearnProgress, onLesson: (String) -> Unit) {
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Brand.CardHigh), contentAlignment = Alignment.Center) { Text(u.icon, fontSize = 20.sp) }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("UNIT ${u.number}", color = Brand.TextDim, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text(u.title, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
+            }
+            Text("${u.lessons.count { it.id in p.completed }}/${u.lessons.size}", color = Brand.TextDim)
+        }
+        GreenBar(PathProgress.unitProgress(u, p), Modifier.padding(vertical = 10.dp))
+        u.lessons.forEachIndexed { i, l -> LessonNode(l, PathProgress.state(l.id, p), p.stars[l.id] ?: 0, last = i == u.lessons.lastIndex, onLesson) }
+    }
+}
+
+@Composable
+private fun LessonNode(l: PathLesson, state: NodeState, stars: Int, last: Boolean, onLesson: (String) -> Unit) {
+    val open = state != NodeState.LOCKED
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(if (state == NodeState.CURRENT) Brand.Green.copy(alpha = 0.14f) else Color.Transparent)
+            .let { if (open) it.clickable { onLesson(l.id) } else it }.alpha(if (open) 1f else 0.45f).padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val bg = when (state) { NodeState.COMPLETED -> Brand.Green; NodeState.CURRENT -> Brand.Green; NodeState.UNLOCKED -> Brand.CardHigh; NodeState.LOCKED -> Brand.Border }
+            Box(
+                Modifier.size(if (state == NodeState.CURRENT) 46.dp else 40.dp).clip(CircleShape).background(bg)
+                    .border(if (state == NodeState.CURRENT) 3.dp else 0.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    when (state) { NodeState.COMPLETED -> "✓"; NodeState.LOCKED -> "🔒"; else -> "${l.number}" },
+                    color = Color.White, fontWeight = FontWeight.Black,
+                )
+            }
+            if (!last) Box(Modifier.width(3.dp).height(10.dp).background(Brand.Border))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(l.title, style = MaterialTheme.typography.titleSmall, color = Brand.Text, fontWeight = if (state == NodeState.CURRENT) FontWeight.Bold else FontWeight.SemiBold)
+            Text(
+                when (state) { NodeState.CURRENT -> "Up next · ${l.minutes} min"; NodeState.LOCKED -> "Locked — finish the lesson before"; else -> "${l.minutes} min" },
+                style = MaterialTheme.typography.labelSmall, color = if (state == NodeState.CURRENT) Brand.Green else Brand.TextDim,
+            )
+        }
+        if (state == NodeState.COMPLETED) StarRow(stars, 14)
+    }
+}
+
+@Composable
+fun StarRow(stars: Int, size: Int = 16) {
+    Row { (1..3).forEach { Text("★", color = if (it <= stars) Brand.Gold else Brand.Border, fontSize = size.sp) } }
+}
+
+@Composable
+private fun ToggleRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+            Text(sub, style = MaterialTheme.typography.labelSmall, color = Brand.TextDim)
+        }
+        Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = Brand.Green))
+    }
+}
+
+// ====================================================================== Lesson
+
+@Composable
+fun LessonScreen(id: String, onClose: () -> Unit, onOpenLesson: (String) -> Unit, onAnalyze: (String) -> Unit = {}, vm: LessonViewModel = hiltViewModel()) {
     LaunchedEffect(id) { vm.open(id) }
     val s by vm.state.collectAsStateWithLifecycle()
-    val reps by vm.moduleReps.collectAsStateWithLifecycle()
-    val progress by vm.progress.collectAsStateWithLifecycle()
-    val l = s.lesson ?: return
-    val stage = Curriculum.stageOf(l.id)
-    ScreenScaffold(l.title, onBack, subtitle = "Stage ${stage.number} · ${stage.title} · ${l.radar}") { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            when (s.phase) {
-                LessonPhase.THEORY -> Theory(l, s, vm, reps, progress, onOpen)
-                LessonPhase.PRACTICE -> Practice(l, s, vm, onOpen)
-                LessonPhase.RESULT -> Result(l, s, vm, onBack, onOpen)
-            }
-            Spacer(Modifier.height(24.dp))
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(s.pulseId) {
+        when (s.pulse) {
+            Pulse.GOOD -> haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            Pulse.BAD -> haptics.performHapticFeedback(HapticFeedbackType.Reject)
+            Pulse.CAPTURE -> haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            Pulse.NONE -> Unit
+        }
+    }
+    Column(Modifier.fillMaxSize().background(Brand.Background).statusBarsPadding().navigationBarsPadding()) {
+        TopBar(s, onClose)
+        when (s.step) {
+            LessonStep.LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Brand.Green) }
+            LessonStep.MISSING -> Text("This lesson's positions are missing from the app content.", color = Brand.TextDim, modifier = Modifier.padding(24.dp))
+            LessonStep.SUMMARY -> Summary(s, onClose, onOpenLesson, onReplay = { s.lesson?.let { l -> onOpenLesson(l.id) } })
+            else -> LessonBody(s, vm, onAnalyze)
         }
     }
 }
 
 @Composable
-private fun Theory(l: Lesson, s: LessonUi, vm: LessonViewModel, reps: Int, progress: LearnProgress, onOpen: (String) -> Unit) {
-    val card = l.cards.getOrNull(s.cardIndex) ?: return
-    val board = s.boards.getOrNull(s.cardIndex)
-    Text("🎯 Goal: ${l.goal}", style = MaterialTheme.typography.titleSmall, color = Coach.Golden)
-    Pill("Lesson card ${s.cardIndex + 1} / ${l.cards.size}", Coach.Forcing, filled = true)
-    Text(card.title, style = MaterialTheme.typography.headlineSmall)
-    Text(card.text, style = MaterialTheme.typography.bodyLarge)
-    val example = s.examples[s.cardIndex]
-    if (card.example.isNotEmpty() && example != null) {
-        val idx = s.exampleIndex[s.cardIndex] ?: 1
-        val p = example.puzzle
-        val solver = com.chesscoachy.chess.Rules.sideToMove(p.startFen)
-        SectionCard(color = Coach.Forcing.copy(alpha = 0.10f)) {
-            Text("Worked example · ${solver.label} to move", style = MaterialTheme.typography.titleSmall)
-            Text("First try to find the idea yourself (10 seconds), then press ▶ to step through the solution and read why each move works.", style = MaterialTheme.typography.bodyMedium)
-        }
-        val pos = example.line[idx]
-        ChessBoard(fen = pos.fen, orientation = solver, lastMove = pos.lastMove, interactive = false)
-        NavigatorBar(idx, example.line, onIndex = { vm.exampleTo(s.cardIndex, it.coerceAtLeast(1)) })
-        com.chesscoachy.common.WhyItWorks(p.startFen, p.solution, if (idx >= 2) idx - 2 else null, progressive = true) { vm.exampleTo(s.cardIndex, it + 2) }
-    } else if (card.example.isNotEmpty()) {
-        CircularProgressIndicator()
-    } else if (board != null) {
-        ChessBoard(fen = board.fen, orientation = board.orientation, lastMove = board.lastMove, interactive = false, overlay = board.overlay)
-        board.caption?.let { SectionCard { Text("🔍 $it", style = MaterialTheme.typography.bodyMedium) } }
-    } else if (card.line != null || card.fen != null) {
-        CircularProgressIndicator()
+private fun TopBar(s: LessonUi, onClose: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close lesson", tint = Brand.TextDim) }
+        GreenBar(s.stepIndex / s.totalSteps.toFloat(), Modifier.weight(1f))
+        Text("${(s.stepIndex + 1).coerceAtMost(s.totalSteps)} / ${s.totalSteps}", color = Brand.TextDim, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp))
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { vm.card(s.cardIndex - 1) }, enabled = s.cardIndex > 0, modifier = Modifier.weight(1f)) { Text("◀ Previous") }
-        if (s.cardIndex < l.cards.size - 1) {
-            Button(onClick = { vm.card(s.cardIndex + 1) }, modifier = Modifier.weight(1f)) { Text("Next ▶") }
-        } else if (l.drill != null) {
-            Button(onClick = vm::startPractice, modifier = Modifier.weight(1f)) { Text("Practise (${l.drillCount}) ▶") }
-        }
+    s.lesson?.let { l ->
+        Text("Lesson ${l.number} · ${l.title}", color = Brand.TextDim, style = MaterialTheme.typography.labelMedium, maxLines = 1, modifier = Modifier.padding(horizontal = 16.dp))
     }
-    if (s.cardIndex == l.cards.size - 1 && l.moduleRoute != null) {
-        SectionCard(color = MaterialTheme.colorScheme.secondaryContainer) {
-            Text("Practise in: ${l.moduleLabel}", style = MaterialTheme.typography.titleMedium)
-            if (l.module != null && l.moduleReps > 0) {
-                Text("Goal: ${l.moduleReps} reps · done $reps", style = MaterialTheme.typography.bodyMedium)
-                ProgressLine(reps / l.moduleReps.toFloat(), Modifier.padding(vertical = 6.dp))
+}
+
+@Composable
+private fun CoachBubble(text: String, tone: BubbleTone) {
+    val accent = when (tone) { BubbleTone.GOOD -> Brand.Green; BubbleTone.BAD -> Brand.Red; BubbleTone.HINT -> Brand.Gold; BubbleTone.NEUTRAL -> Brand.Border }
+    Row(Modifier.fillMaxWidth().height(116.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Brand.Green), contentAlignment = Alignment.Center) { Text("🎓", fontSize = 20.sp) }
+        Spacer(Modifier.width(8.dp))
+        Surface(shape = RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp), color = Brand.Card,
+            modifier = Modifier.fillMaxSize().border(1.5.dp, accent, RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp))) {
+            AnimatedContent(text, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "bubble") { t ->
+                Text(t, color = Brand.Text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp).testTag("coachBubble"))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { onOpen(l.moduleRoute) }) { Text("Open ▶") }
-                val canComplete = l.drill == null && (l.module == null || reps >= l.moduleReps)
-                if (l.drill == null && l.id !in progress.completed) {
-                    OutlinedButton(onClick = vm::markModuleDone, enabled = canComplete) { Text(if (canComplete) "Mark lesson complete ✓" else "Complete the reps first") }
+        }
+    }
+}
+
+@Composable
+private fun LessonBody(s: LessonUi, vm: LessonViewModel, onAnalyze: (String) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        CoachBubble(s.bubble, s.tone)
+        // Edge-to-edge board
+        ChessBoard(
+            fen = s.fen, modifier = Modifier.fillMaxWidth().testTag("lessonBoard"), orientation = s.orientation, lastMove = s.lastMove,
+            interactive = s.interactive, movableColor = s.orientation, overlay = s.overlay, badge = s.badge, onMove = vm::move,
+        )
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            s.caption?.let { Text(it, color = Brand.TextDim, style = MaterialTheme.typography.bodySmall) }
+            if (s.step == LessonStep.CHALLENGE) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Challenge ${s.challengeNumber} of ${s.totalSteps - 2}", color = Brand.TextDim, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                s.timerLeft?.let { t ->
+                    Text("⏱ ${t}s", color = if (t <= 5) Brand.Red else Brand.Gold, fontWeight = FontWeight.Black, modifier = Modifier.padding(end = 8.dp))
+                }
+                if (s.blitzAvailable) {
+                    Text("Blitz", color = Brand.TextDim, style = MaterialTheme.typography.labelSmall)
+                    Switch(checked = s.blitzOn, onCheckedChange = vm::toggleBlitz, colors = SwitchDefaults.colors(checkedTrackColor = Brand.Green), modifier = Modifier.padding(start = 4.dp))
                 }
             }
-            if (l.id in progress.completed) Text("✓ Lesson complete", color = Coach.Good)
+            if (s.solved && s.step != LessonStep.HOOK) TextButton(onClick = { onAnalyze(s.fen) }) { Text("🔍 Check it yourself with Stockfish", color = Brand.TextDim) }
+        }
+        ActionBar(s, vm)
+    }
+}
+
+@Composable
+private fun ActionBar(s: LessonUi, vm: LessonViewModel) {
+    Row(Modifier.fillMaxWidth().background(Brand.Card).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val solving = (s.step == LessonStep.GUIDED || s.step == LessonStep.CHALLENGE) && !s.solved
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = solving && s.interactive && s.hintsUsed < 3) { vm.hint() }.padding(horizontal = 8.dp).alpha(if (solving) 1f else 0.35f)) {
+            Icon(Icons.Filled.Lightbulb, "Hint", tint = Brand.Gold)
+            Text(if (s.hintsUsed == 0) "Hint" else "Hint ${s.hintsUsed}/3", color = Brand.TextDim, style = MaterialTheme.typography.labelSmall)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = solving && !s.busy) { vm.retry() }.padding(horizontal = 8.dp).alpha(if (solving) 1f else 0.35f)) {
+            Icon(Icons.Filled.Refresh, "Retry", tint = Brand.TextDim)
+            Text("Retry", color = Brand.TextDim, style = MaterialTheme.typography.labelSmall)
+        }
+        Spacer(Modifier.weight(1f))
+        when {
+            s.canShowSolution && !s.busy -> OutlinedButton(onClick = vm::showSolution, shape = RoundedCornerShape(12.dp)) { Text("Show solution", color = Brand.Gold) }
+            s.step == LessonStep.HOOK || s.solved -> Button(
+                onClick = vm::next, enabled = !s.busy, colors = ButtonDefaults.buttonColors(containerColor = Brand.Green, contentColor = Color.White),
+                shape = RoundedCornerShape(12.dp), modifier = Modifier.height(50.dp),
+            ) { Text(if (s.step == LessonStep.HOOK) "Try it ▶" else "Continue ▶", fontWeight = FontWeight.Black, fontSize = 16.sp) }
+            else -> Text(if (s.busy) "…" else "Your move", color = Brand.TextDim, modifier = Modifier.padding(end = 8.dp))
         }
     }
 }
 
 @Composable
-private fun Practice(l: Lesson, s: LessonUi, vm: LessonViewModel, onOpen: (String) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill("Question ${s.qIndex + 1} / ${l.drillCount}", Coach.Forcing, filled = true)
-        Pill("Score ${"%.1f".format(s.score)}", Coach.Good)
-        TextButton(onClick = vm::backToTheory) { Text("Re-read lesson") }
-    }
-    ProgressLine((s.qIndex) / l.drillCount.toFloat())
-    val q = s.q
-    if (s.loading || q == null) {
-        Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(); Spacer(Modifier.width(12.dp)); Text("Finding a good position for you…") }
-        return
-    }
-    Text(q.prompt, style = MaterialTheme.typography.titleMedium)
-    val showingReplay = s.answered && s.replay.isNotEmpty()
-    val fen = if (showingReplay) s.replay[s.replayIndex].fen else s.boardFen
-    val last = if (showingReplay) s.replay[s.replayIndex].lastMove else s.boardLast
-    val live = BoardOverlay(
-        marks = s.found.map { SquareMark(it, Coach.Good, MarkStyle.FILL) } + s.wrongTaps.map { SquareMark(it, Coach.Bad, MarkStyle.FILL) },
-        arrows = s.foundMoves.map { Arrow(it.from, it.to, Coach.Good) },
-    )
-    val overlay = when {
-        s.answered && !showingReplay -> q.preOverlay + q.explainOverlay + live
-        s.answered -> BoardOverlay.EMPTY
-        else -> q.preOverlay + live + q.hints.overlayUpTo(s.hintsUsed)
-    }
-    val tapMode = !s.answered && (q.type == QType.TAP_ALL || q.type == QType.TAP_ONE)
-    ChessBoard(
-        fen = fen, orientation = q.orientation, lastMove = last,
-        interactive = !s.answered && (q.type == QType.FIND_MOVES || q.type == QType.PLAY_LINE),
-        overlay = overlay,
-        onSquareTap = if (tapMode) vm::tap else null,
-        onMove = vm::move,
-    )
-    if (showingReplay) NavigatorBar(s.replayIndex, s.replay, vm::replayTo)
-    FeedbackBanner(s.feedback, if (s.answered && !s.correct) Coach.Bad else if (s.feedback?.startsWith("✗") == true) Coach.Bad else Coach.Good)
-    if (q.type == QType.CHOICE && !s.answered) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            q.options.forEachIndexed { i, o -> FilledTonalButton(onClick = { vm.choose(i) }, modifier = Modifier.fillMaxWidth()) { Text(o) } }
-        }
-    }
-    if (!s.answered) {
-        HintLadder(q.hints, s.hintsUsed, vm::hint, tip = q.tip)
-        TextButton(onClick = vm::giveUp) { Text("I don't know — show me") }
-    } else {
-        SectionCard(color = if (s.correct) Coach.Good.copy(alpha = 0.12f) else Coach.Bad.copy(alpha = 0.12f)) {
-            Text(if (s.correct) "Why it's right" else "Learn from it", style = MaterialTheme.typography.titleMedium, color = if (s.correct) Coach.Good else Coach.Bad)
-            Text(q.explanation, style = MaterialTheme.typography.bodyMedium)
-            Text("📘 Remember: ${q.tip}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-        }
-        OutlinedButton(onClick = { onOpen(com.chesscoachy.nav.Routes.analysis(q.fen)) }, modifier = Modifier.fillMaxWidth()) { Text("🔍 Check it yourself with live Stockfish") }
-        Button(onClick = vm::nextQuestion, modifier = Modifier.fillMaxWidth()) { Text(if (s.qIndex + 1 >= l.drillCount) "See my result" else "Next question ▶") }
-    }
-}
-
-@Composable
-private fun Result(l: Lesson, s: LessonUi, vm: LessonViewModel, onBack: () -> Unit, onOpen: (String) -> Unit) {
-    SectionCard(color = if (s.passed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Text(if (s.passed) "Lesson passed! ${s.percent}%" else "${s.percent}% — not yet", style = MaterialTheme.typography.headlineSmall)
+private fun Summary(s: LessonUi, onClose: () -> Unit, onOpenLesson: (String) -> Unit, onReplay: () -> Unit) {
+    val l = s.lesson ?: return
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Spacer(Modifier.height(16.dp))
+        Text("Lesson complete!", style = MaterialTheme.typography.headlineMedium, color = Brand.Text)
+        StarRow(s.stars, 48)
+        Text("Accuracy ${s.accuracy}%", style = MaterialTheme.typography.titleLarge, color = Brand.Green, fontWeight = FontWeight.Black)
         Text(
-            if (s.passed) "You've got this skill. The next lesson is unlocked. Keep using it in every game: skills only stick when used."
-            else "You need ${Curriculum.PASS_PERCENT}% to pass. That's normal on the first try! Re-read the lesson cards, use the hints, and try again — each attempt uses new positions.",
-            style = MaterialTheme.typography.bodyMedium,
+            when (s.stars) { 3 -> "Perfect — first try, no hints."; 2 -> "Good! A few retries or hints."; else -> "Done. Replay it later for more stars." },
+            color = Brand.TextDim, textAlign = TextAlign.Center,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
-            OutlinedButton(onClick = vm::startPractice) { Text("Practise again") }
-            if (s.passed && s.nextLessonId != null) Button(onClick = { onOpen("lesson/${s.nextLessonId}") }) { Text("Next lesson ▶") }
-            else if (!s.passed) Button(onClick = vm::backToTheory) { Text("Re-read lesson") }
-            else Button(onClick = onBack) { Text("Back to path") }
+        Card(color = Brand.CardHigh) {
+            Text("TAKEAWAY", color = Brand.Gold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge)
+            Text(l.takeaway, color = Brand.Text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+        }
+        val next = s.nextLessonId?.let(Curriculum::lesson)
+        if (next != null) Button(
+            onClick = { onOpenLesson(next.id) }, colors = ButtonDefaults.buttonColors(containerColor = Brand.Green, contentColor = Color.White),
+            shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().height(54.dp),
+        ) { Text("Next Lesson: ${next.title}", fontWeight = FontWeight.Black, maxLines = 1) }
+        else Text("🏆 You've finished the whole path!", color = Brand.Gold, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onReplay, shape = RoundedCornerShape(12.dp)) { Text("Replay", color = Brand.Text) }
+            OutlinedButton(onClick = onClose, shape = RoundedCornerShape(12.dp)) { Text("Back to path", color = Brand.Text) }
         }
     }
-    l.moduleRoute?.let { r -> OutlinedButton(onClick = { onOpen(r) }) { Text("Also practise: ${l.moduleLabel}") } }
 }
