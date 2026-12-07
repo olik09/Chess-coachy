@@ -223,8 +223,8 @@ fun ChessBoard(
                     val rankSq = if (orientation == PColor.WHITE) Sq.of(0, 7 - i) else Sq.of(7, i)
                     val fc = if (Sq.isLight(fileSq)) theme.dark else theme.light
                     val rc = if (Sq.isLight(rankSq)) theme.dark else theme.light
-                    val style = TextStyle(fontSize = (sq * 0.16f / density).sp, fontWeight = FontWeight.Bold)
-                    drawText(measurer, Sq.fileName(Sq.file(fileSq)), topLeft(fileSq) + Offset(sq * 0.80f, sq * 0.74f), style.copy(color = fc))
+                    val style = TextStyle(fontSize = (sq * 0.2f / density).sp, fontWeight = FontWeight.Bold)
+                    drawText(measurer, Sq.fileName(Sq.file(fileSq)), topLeft(fileSq) + Offset(sq * 0.77f, sq * 0.70f), style.copy(color = fc))
                     drawText(measurer, "${Sq.rank(rankSq) + 1}", topLeft(rankSq) + Offset(sq * 0.05f, sq * 0.02f), style.copy(color = rc))
                 }
             }

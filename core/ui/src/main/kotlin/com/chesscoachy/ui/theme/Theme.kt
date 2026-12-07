@@ -16,13 +16,14 @@ object Brand {
     val Background = Color(0xFF262522)
     val Card = Color(0xFF302E2B)
     val CardHigh = Color(0xFF3A3835)
-    val Border = Color(0xFF3D3B37)
+    val Border = Color(0xFF55524D)
     val Green = Color(0xFF81B64C)
     val GreenDark = Color(0xFF5D8A35)
     val Red = Color(0xFFFA412D)
     val Gold = Color(0xFFF7C631)
     val Text = Color(0xFFFFFFFF)
-    val TextDim = Color(0xFFBABABA)
+    /** Secondary text: bright enough to read comfortably on the dark cards. */
+    val TextDim = Color(0xFFDDDBD6)
 }
 
 /** Semantic overlay colours: the same colour always means the same thinking step. */
@@ -45,15 +46,15 @@ private val scheme = darkColorScheme(
     primary = Brand.Green,
     onPrimary = Color.White,
     primaryContainer = Color(0xFF3B4A2C),
-    onPrimaryContainer = Color(0xFFE3F2D2),
+    onPrimaryContainer = Color.White,
     secondary = Brand.Gold,
     onSecondary = Color(0xFF2E2200),
-    secondaryContainer = Color(0xFF4A3F1C),
-    onSecondaryContainer = Color(0xFFFFEDB0),
+    secondaryContainer = Color(0xFF5C4A12),
+    onSecondaryContainer = Color.White,
     tertiary = Color(0xFF8AB4FF),
     onTertiary = Color(0xFF00214F),
     tertiaryContainer = Color(0xFF2C3446),
-    onTertiaryContainer = Color(0xFFD7E3FF),
+    onTertiaryContainer = Color.White,
     background = Brand.Background,
     onBackground = Brand.Text,
     surface = Brand.Background,
@@ -69,13 +70,21 @@ private val scheme = darkColorScheme(
     error = Brand.Red,
 )
 
+/** Larger than Material's defaults (body 14 → 16 sp, labels 11–12 → 13–14 sp) for easy reading on a phone. */
 private val typography = Typography().let { t ->
     t.copy(
         headlineLarge = t.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
         headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.Bold),
-        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        headlineSmall = t.headlineSmall.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold),
+        titleLarge = t.titleLarge.copy(fontSize = 23.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
+        titleMedium = t.titleMedium.copy(fontSize = 18.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
+        titleSmall = t.titleSmall.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+        bodyLarge = t.bodyLarge.copy(fontSize = 18.sp, lineHeight = 26.sp),
+        bodyMedium = t.bodyMedium.copy(fontSize = 16.sp, lineHeight = 23.sp),
+        bodySmall = t.bodySmall.copy(fontSize = 14.5.sp, lineHeight = 20.sp),
+        labelLarge = t.labelLarge.copy(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+        labelMedium = t.labelMedium.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium),
+        labelSmall = t.labelSmall.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
     )
 }
 

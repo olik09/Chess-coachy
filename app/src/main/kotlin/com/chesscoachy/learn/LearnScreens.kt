@@ -161,7 +161,7 @@ private fun TierHeader(t: Tier, p: LearnProgress, onSkip: () -> Unit) {
             Text("★ ${PathProgress.starsIn(t, p)}/${t.lessons.size * 3}", color = Brand.Gold, fontWeight = FontWeight.Bold)
         }
         GreenBar(PathProgress.tierProgress(t, p), Modifier.padding(top = 8.dp))
-        if (t.timed) Text("⏱ Optional blitz timer in this tier", style = MaterialTheme.typography.labelSmall, color = Brand.TextDim, modifier = Modifier.padding(top = 4.dp))
+        if (t.timed) Text("⏱ Optional blitz timer in this tier", style = MaterialTheme.typography.labelMedium, color = Brand.TextDim, modifier = Modifier.padding(top = 4.dp))
         if (locked) TextButton(onClick = onSkip) { Text("Skip ahead: unlock Tier ${t.number}", color = Brand.Gold) }
     }
 }
@@ -189,7 +189,7 @@ private fun LessonNode(l: PathLesson, state: NodeState, stars: Int, last: Boolea
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(if (state == NodeState.CURRENT) Brand.Green.copy(alpha = 0.14f) else Color.Transparent)
-            .let { if (open) it.clickable { onLesson(l.id) } else it }.alpha(if (open) 1f else 0.45f).padding(6.dp),
+            .let { if (open) it.clickable { onLesson(l.id) } else it }.alpha(if (open) 1f else 0.7f).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -228,7 +228,7 @@ private fun ToggleRow(title: String, sub: String, checked: Boolean, onChange: (B
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
-            Text(sub, style = MaterialTheme.typography.labelSmall, color = Brand.TextDim)
+            Text(sub, style = MaterialTheme.typography.labelMedium, color = Brand.TextDim)
         }
         Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = Brand.Green))
     }
@@ -275,13 +275,13 @@ private fun TopBar(s: LessonUi, onClose: () -> Unit) {
 @Composable
 private fun CoachBubble(text: String, tone: BubbleTone) {
     val accent = when (tone) { BubbleTone.GOOD -> Brand.Green; BubbleTone.BAD -> Brand.Red; BubbleTone.HINT -> Brand.Gold; BubbleTone.NEUTRAL -> Brand.Border }
-    Row(Modifier.fillMaxWidth().height(116.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth().height(140.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(Brand.Green), contentAlignment = Alignment.Center) { Text("🎓", fontSize = 20.sp) }
         Spacer(Modifier.width(8.dp))
         Surface(shape = RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp), color = Brand.Card,
             modifier = Modifier.fillMaxSize().border(1.5.dp, accent, RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp))) {
             AnimatedContent(text, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "bubble") { t ->
-                Text(t, color = Brand.Text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp).testTag("coachBubble"))
+                Text(t, color = Brand.Text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp).testTag("coachBubble"))
             }
         }
     }
@@ -297,7 +297,7 @@ private fun LessonBody(s: LessonUi, vm: LessonViewModel, onAnalyze: (String) -> 
             interactive = s.interactive, movableColor = s.orientation, overlay = s.overlay, badge = s.badge, onMove = vm::move,
         )
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            s.caption?.let { Text(it, color = Brand.TextDim, style = MaterialTheme.typography.bodySmall) }
+            s.caption?.let { Text(it, color = Brand.Text, style = MaterialTheme.typography.bodyMedium) }
             if (s.step == LessonStep.CHALLENGE) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Challenge ${s.challengeNumber} of ${s.totalSteps - 2}", color = Brand.TextDim, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
                 s.timerLeft?.let { t ->
