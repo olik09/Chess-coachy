@@ -173,8 +173,8 @@ class LessonViewModel @Inject constructor(
         val s = _s.value
         when (s.step) {
             LessonStep.SPOT -> showHook()
-            LessonStep.MISTAKES -> showPage(LessonStep.SPOT, 1, "How to spot it")
-            LessonStep.EXAMPLE -> if (s.exampleIndex > 0) showExample(s.exampleIndex - 1) else showPage(LessonStep.MISTAKES, 2, "Common mistakes")
+            LessonStep.MISTAKES -> showPage(LessonStep.SPOT, 1, "How to spot it: run these steps on every move until they are automatic. The board shows the idea in a real game.")
+            LessonStep.EXAMPLE -> if (s.exampleIndex > 0) showExample(s.exampleIndex - 1) else showPage(LessonStep.MISTAKES, 2, "Common mistakes: the traps club players fall into. Knowing them is half the cure.")
             else -> Unit
         }
     }
@@ -237,8 +237,8 @@ class LessonViewModel @Inject constructor(
         val s = _s.value
         val pos = positions ?: return
         when (s.step) {
-            LessonStep.HOOK -> if (s.theory != null) showPage(LessonStep.SPOT, 1, "How to spot it") else showExample(0)
-            LessonStep.SPOT -> showPage(LessonStep.MISTAKES, 2, "Common mistakes")
+            LessonStep.HOOK -> if (s.theory != null) showPage(LessonStep.SPOT, 1, "How to spot it: run these steps on every move until they are automatic. The board shows the idea in a real game.") else showExample(0)
+            LessonStep.SPOT -> showPage(LessonStep.MISTAKES, 2, "Common mistakes: the traps club players fall into. Knowing them is half the cure.")
             LessonStep.MISTAKES -> showExample(0)
             LessonStep.EXAMPLE -> if (s.exampleIndex < s.exampleSolution.size) showExample(s.exampleIndex + 1) else startItem(pos.guided, LessonStep.GUIDED, TEACH_STEPS)
             LessonStep.GUIDED -> if (s.solved) nextChallenge(0)
