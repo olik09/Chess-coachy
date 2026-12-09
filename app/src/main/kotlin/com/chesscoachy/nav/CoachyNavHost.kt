@@ -33,6 +33,8 @@ object Routes {
     fun scan(mode: String) = "scan/$mode"
     fun lesson(id: String) = "lesson/$id"
     fun analysis(fen: String = com.chesscoachy.chess.START_FEN) = "analysis/${com.chesscoachy.analysis.FenArg.encode(fen)}"
+    /** Analysis board opened at [fen] with [moves] loaded as a line you can step through. */
+    fun analysis(fen: String, moves: List<com.chesscoachy.chess.Mv>) = analysis(fen) + "?moves=" + moves.joinToString(",") { it.uci }
     const val FUNNEL = "funnel"
     const val STRUCTURES = "structures"
     const val TRAPS = "traps"
@@ -53,20 +55,26 @@ fun CoachyNavHost() {
     val nav = rememberNavController()
     val back: () -> Unit = { nav.popBackStack() }
     val analyze: (String) -> Unit = { fen -> nav.navigate(Routes.analysis(fen)) }
+    val analyzeLine: (String, List<com.chesscoachy.chess.Mv>) -> Unit = { fen, moves -> nav.navigate(Routes.analysis(fen, moves)) }
     NavHost(nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) { HomeScreen(onNavigate = { nav.navigate(it) }) }
         composable(Routes.METHOD) { MethodScreen(back) }
         composable("scan/{mode}", arguments = listOf(navArgument("mode") { type = NavType.StringType })) {
             ScanScreen(back, mode = it.arguments?.getString("mode") ?: "learn", onAnalyze = analyze)
         }
-        composable("analysis/{fen}", arguments = listOf(navArgument("fen") { type = NavType.StringType })) {
-            com.chesscoachy.analysis.AnalysisScreen(it.arguments?.getString("fen").orEmpty(), back)
+        composable(
+            "analysis/{fen}?moves={moves}",
+            arguments = listOf(navArgument("fen") { type = NavType.StringType }, navArgument("moves") { type = NavType.StringType; defaultValue = "" }),
+        ) {
+            com.chesscoachy.analysis.AnalysisScreen(it.arguments?.getString("fen").orEmpty(), back, movesArg = it.arguments?.getString("moves").orEmpty())
         }
         composable(Routes.PATH) { PathScreen(back, onLesson = { id -> nav.navigate(Routes.lesson(id)) }) }
         composable("lesson/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) {
-            LessonScreen(it.arguments?.getString("id").orEmpty(), back, onOpen = { route ->
-                if (route.startsWith("lesson/")) nav.navigate(route) { popUpTo(Routes.PATH) } else nav.navigate(route)
-            })
+            LessonScreen(
+                it.arguments?.getString("id").orEmpty(), onClose = back,
+                onOpenLesson = { next -> nav.navigate(Routes.lesson(next)) { popUpTo("lesson/{id}") { inclusive = true } } },
+                onAnalyze = analyzeLine,
+            )
         }
         composable(Routes.FUNNEL) { FunnelScreen(back, onAnalyze = analyze) }
         composable(Routes.STRUCTURES) { StructuresScreen(back, onOpen = { nav.navigate(Routes.structure(it)) }, onTraps = { nav.navigate(Routes.TRAPS) }) }
@@ -76,7 +84,7 @@ fun CoachyNavHost() {
         composable(Routes.TRAPS) { TrapDrillScreen(back, onAnalyze = analyze) }
         composable(Routes.WOODPECKER) { WoodpeckerScreen(back, onRun = { id -> nav.navigate(Routes.woodpeckerRun(id)) }) }
         composable("woodpecker/{setId}", arguments = listOf(navArgument("setId") { type = NavType.StringType })) {
-            WoodpeckerRunScreen(it.arguments?.getString("setId").orEmpty(), back, onAnalyze = analyze)
+            WoodpeckerRunScreen(it.arguments?.getString("setId").orEmpty(), back, onAnalyze = analyze, onAnalyzeLine = analyzeLine)
         }
         composable(Routes.LOBBY) {
             LobbyScreen(back, onPlay = { bot, color, round -> nav.navigate(Routes.game(bot, color, round)) }, onAudit = { nav.navigate(Routes.audit(it)) })
@@ -101,8 +109,8 @@ fun CoachyNavHost() {
         composable("audit/{gameId}", arguments = listOf(navArgument("gameId") { type = NavType.LongType })) {
             AuditScreen(it.arguments?.getLong("gameId") ?: 0L, back, onAnalyze = analyze)
         }
-        composable(Routes.REVIEW) { ReviewScreen(back, onAnalyze = analyze) }
-        composable(Routes.DAILY) { DailyScreen(back, onAnalyze = analyze) }
+        composable(Routes.REVIEW) { ReviewScreen(back, onAnalyze = analyzeLine) }
+        composable(Routes.DAILY) { DailyScreen(back, onAnalyze = analyzeLine) }
         composable(Routes.SETTINGS) { SettingsScreen(back) }
         composable(Routes.PROGRESS) { ProgressScreen(back) }
     }

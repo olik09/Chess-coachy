@@ -1,8 +1,14 @@
 package com.chesscoachy
 
-import com.chesscoachy.learn.CardBoards
-import com.chesscoachy.learn.CardOverlay
+import com.chesscoachy.chess.Mv
+import com.chesscoachy.chess.Rules
+import com.chesscoachy.coach.LessonCoach
+import com.chesscoachy.data.settings.LearnProgress
 import com.chesscoachy.learn.Curriculum
+import com.chesscoachy.learn.LessonContent
+import com.chesscoachy.learn.NodeState
+import com.chesscoachy.learn.PathItem
+import com.chesscoachy.learn.PathProgress
 import com.chesscoachy.learn.DrillGenerator
 import com.chesscoachy.learn.DrillKind
 import com.chesscoachy.learn.QType
@@ -31,29 +37,136 @@ class CurriculumTest {
 
     @Before fun setUp() = hilt.inject()
 
-    @Test fun everyCardBuildsAMeaningfulBoard() {
-        assertThat(Curriculum.lessons.map { it.id }.toSet()).hasSize(Curriculum.lessons.size)
-        for (l in Curriculum.lessons) for (c in l.cards) {
-            if (c.line == null && c.fen == null) continue
-            val b = CardBoards.build(c)
-            assertWithMessage("${l.id}/${c.title} builds").that(b).isNotNull()
-            if (c.overlay in setOf(CardOverlay.LOOSE, CardOverlay.CHECKS, CardOverlay.CAPTURES, CardOverlay.PINS, CardOverlay.GOLDEN, CardOverlay.BREAKS, CardOverlay.EN_PRISE, CardOverlay.ATTACKS, CardOverlay.ATTACKERS_DEFENDERS, CardOverlay.WORST)) {
-                val ov = b!!.overlay
-                assertWithMessage("${l.id}/${c.title} overlay non-empty (${b.caption})").that(ov.arrows.size + ov.marks.size).isGreaterThan(0)
+    // ------------------------------------------------------------------ structure
+
+    @Test fun pathHas4Tiers12Units36Lessons() {
+        assertThat(Curriculum.tiers).hasSize(4)
+        assertThat(Curriculum.units).hasSize(12)
+        assertThat(Curriculum.lessons).hasSize(36)
+        assertThat(Curriculum.lessons.map { it.number }).isEqualTo((1..36).toList())
+        assertThat(Curriculum.lessons.map { it.id }.toSet()).hasSize(36)
+        Curriculum.tiers.forEach { assertThat(it.units).hasSize(3) }
+        Curriculum.units.forEach { assertThat(it.lessons).hasSize(3) }
+        // Pacing: Tiers 1–2 untimed, Tiers 3–4 offer a 15–30 s blitz timer
+        assertThat(Curriculum.tiers.take(2).all { !it.timed }).isTrue()
+        Curriculum.tiers.drop(2).forEach { assertThat(it.blitzTimerSeconds).isIn(15..30) }
+        Curriculum.tiers.forEach { assertThat(Curriculum.challengeCount(it.number)).isIn(3..5) }
+    }
+
+    @Test fun lessonCopyIsShortAndComplete() {
+        for (l in Curriculum.lessons) {
+            for ((name, text) in listOf("hook" to l.hook, "task" to l.task, "nudge" to l.nudge, "takeaway" to l.takeaway)) {
+                assertWithMessage("${l.id} $name").that(text.trim()).isNotEmpty()
+                assertWithMessage("${l.id} $name is punchy").that(text.length).isAtMost(200)
             }
-            println("${l.id} · ${c.title}: ${b?.caption}")
+            assertWithMessage("${l.id} hook ≤ 2 sentences").that(Regex("[.!?](\\s|$)").findAll(l.hook).count()).isAtMost(2)
         }
     }
 
-    @Test fun everyWorkedExampleHasVerifiedPuzzles() {
-        val dir = listOf("../core/data/src/main/assets/content", "core/data/src/main/assets/content").map(::File).first { it.exists() }
-        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-        val pool = json.decodeFromString<List<com.chesscoachy.data.content.WoodpeckerSet>>(File(dir, "woodpecker.json").readText()).flatMap { it.puzzles } +
-            json.decodeFromString<List<com.chesscoachy.data.content.Puzzle>>(File(dir, "daily_pool.json").readText())
-        for (l in Curriculum.lessons) for (c in l.cards.filter { it.example.isNotEmpty() }) {
-            val n = pool.count { p -> p.themes.any { it in c.example } && p.moves.size in 2..6 && p.rating <= 1600 }
-            assertWithMessage("${l.id}/${c.title} example pool").that(n).isAtLeast(3)
+    @Test fun everyLessonTeachesBeforeItTests() {
+        for (l in Curriculum.lessons) {
+            val t = com.chesscoachy.learn.LessonTheory.of(l.id)
+            assertWithMessage("${l.id} has teaching pages").that(t).isNotNull()
+            assertWithMessage("${l.id} idea").that(t!!.idea.length).isAtLeast(120)
+            assertWithMessage("${l.id} how-to-spot steps").that(t.spot.size).isAtLeast(3)
+            assertWithMessage("${l.id} common mistakes").that(t.mistakes.size).isAtLeast(2)
         }
+    }
+
+    // ------------------------------------------------------------------ content
+
+    private val content: Map<String, List<PathItem>> by lazy {
+        val f = listOf("../core/data/src/main/assets/content/learning_path.json", "core/data/src/main/assets/content/learning_path.json").map(::File).first { it.exists() }
+        LessonContent.parse(f.readText())
+    }
+
+    @Test fun everyLessonHasVerifiedLegalPositions() {
+        for (l in Curriculum.lessons) {
+            val items = content[l.id].orEmpty()
+            val tier = Curriculum.tierOf(l.id).number
+            assertWithMessage("${l.id} positions (hook + guided + challenges)").that(items.size).isAtLeast(2 + Curriculum.challengeCount(tier))
+            items.forEachIndexed { n, it ->
+                val tag = "${l.id}#$n ${it.src}"
+                assertWithMessage("$tag start FEN is legal").that(Rules.legalMoves(it.start)).isNotEmpty()
+                if (it.pre != null && it.last != null) assertWithMessage("$tag setup move leads to start").that(Rules.play(it.pre!!, Mv.fromUci(it.last!!))?.split(" ")?.take(3)).isEqualTo(it.start.split(" ").take(3))
+                assertWithMessage("$tag has a solution").that(it.sol).isNotEmpty()
+                assertWithMessage("$tag alternatives per player move").that(it.alts).hasSize((it.sol.size + 1) / 2)
+                var fen = it.start
+                it.solution.forEachIndexed { i, mv ->
+                    assertWithMessage("$tag move $i ${mv.uci} legal").that(Rules.isLegal(fen, mv)).isTrue()
+                    if (i % 2 == 0) {
+                        val acc = it.accepted(i / 2)
+                        assertWithMessage("$tag accepted moves contain the solution").that(acc).contains(mv)
+                        acc.forEach { a -> assertWithMessage("$tag alt ${a.uci} legal").that(Rules.isLegal(fen, a)).isTrue() }
+                        // Coach feedback is never empty
+                        assertWithMessage("$tag why").that(LessonCoach.why(fen, mv)).isNotEmpty()
+                        assertWithMessage("$tag instruction").that(LessonCoach.instruction(fen, mv)).isNotEmpty()
+                    }
+                    fen = Rules.play(fen, mv)!!
+                }
+            }
+        }
+    }
+
+    @Test fun wrongMoveFeedbackExplainsTheRefutation() {
+        // Back-rank: Kh1?? walks into Rd1#.
+        val fen = "3r2k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1"
+        val text = LessonCoach.whyWrong(fen, Mv.fromUci("g1h1"), listOf(Mv.fromUci("d8d1"), Mv.fromUci("e1d1")), 1.5)
+        assertThat(text).isNotEmpty()
+        // Hanging: Nc3-b5?? is taken by the pawn.
+        val f2 = "4k3/8/2p5/8/8/2N5/8/4K3 w - - 0 1"
+        val t2 = LessonCoach.whyWrong(f2, Mv.fromUci("c3b5"), listOf(Mv.fromUci("c6b5")), 3.0)
+        assertThat(t2).contains("takes your knight")
+    }
+
+    // ------------------------------------------------------------------ progress rules
+
+    @Test fun lessonsUnlockInOrder() {
+        val ids = Curriculum.lessons.map { it.id }
+        val fresh = LearnProgress()
+        assertThat(PathProgress.isUnlocked(ids[0], fresh)).isTrue()
+        assertThat(PathProgress.isUnlocked(ids[1], fresh)).isFalse()
+        assertThat(PathProgress.resume(fresh).id).isEqualTo(ids[0])
+        assertThat(PathProgress.state(ids[0], fresh)).isEqualTo(NodeState.CURRENT)
+        assertThat(PathProgress.state(ids[1], fresh)).isEqualTo(NodeState.LOCKED)
+
+        val one = LearnProgress(completed = setOf(ids[0]), stars = mapOf(ids[0] to 2))
+        assertThat(PathProgress.isUnlocked(ids[1], one)).isTrue()
+        assertThat(PathProgress.isUnlocked(ids[2], one)).isFalse()
+        assertThat(PathProgress.resume(one).id).isEqualTo(ids[1])
+        assertThat(PathProgress.state(ids[0], one)).isEqualTo(NodeState.COMPLETED)
+
+        // The remembered current lesson wins while it's open and unfinished
+        val cur = one.copy(current = ids[0])
+        assertThat(PathProgress.resume(cur).id).isEqualTo(ids[1])   // ids[0] is completed → next
+        // Skip ahead: unlocking Tier 3 opens its first lesson
+        val t3 = Curriculum.tiers[2].lessons.first().id
+        assertThat(PathProgress.isUnlocked(t3, fresh)).isFalse()
+        assertThat(PathProgress.isUnlocked(t3, fresh.copy(unlockedTiers = setOf(3)))).isTrue()
+        assertThat(PathProgress.isUnlocked(ids.last(), fresh.copy(unlockAll = true))).isTrue()
+        // Progress bars
+        assertThat(PathProgress.unitProgress(Curriculum.units[0], one)).isWithin(1e-6f).of(1 / 3f)
+        assertThat(PathProgress.starsIn(Curriculum.tiers[0], one)).isEqualTo(2)
+    }
+
+    @Test fun starsFollowAccuracy() {
+        assertThat(PathProgress.challengeScore(solved = true, mistakes = 0, hints = 0, solutionShown = false)).isEqualTo(1.0)
+        assertThat(PathProgress.challengeScore(solved = true, mistakes = 1, hints = 0, solutionShown = false)).isEqualTo(0.5)
+        assertThat(PathProgress.challengeScore(solved = true, mistakes = 0, hints = 2, solutionShown = false)).isEqualTo(0.5)
+        assertThat(PathProgress.challengeScore(solved = true, mistakes = 3, hints = 0, solutionShown = true)).isEqualTo(0.0)
+        assertThat(PathProgress.stars(1.0)).isEqualTo(3)
+        assertThat(PathProgress.stars(0.9)).isEqualTo(3)
+        assertThat(PathProgress.stars(listOf(1.0, 0.5, 0.5).average())).isEqualTo(2)
+        assertThat(PathProgress.stars(0.2)).isEqualTo(1)
+    }
+
+    @Test fun lessonPicksHookGuidedAndChallenges() {
+        val items = content.getValue("l04")
+        val a = LessonContent.pick(items, 3, seed = 1)!!
+        assertThat(a.hook).isEqualTo(items[0])
+        assertThat(a.guided).isEqualTo(items[1])
+        assertThat(a.challenges).hasSize(3)
+        assertThat(a.challenges).containsNoneOf(items[0], items[1])
     }
 
     /** Regressions from user reports, judged by the live engine. */

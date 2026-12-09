@@ -101,12 +101,14 @@ class AnalysisViewModel @Inject constructor(
     private var job: Job? = null
     private var started = false
 
-    fun start(fen: String) {
+    /** Opens at [fen] (index 0); [moves], if given, are loaded so the user can step forward through them. */
+    fun start(fen: String, moves: List<Mv> = emptyList()) {
         if (started) return
         started = true
         val ok = runCatching { Rules.legalMoves(fen) }.isSuccess
         val f = if (ok) fen else START_FEN
-        _s.value = AnalysisUi(startFen = f, line = listOf(LinePos(f)), orientation = Rules.sideToMove(f))
+        val line = if (ok && moves.isNotEmpty()) Lines.build(f, moves) else listOf(LinePos(f))
+        _s.value = AnalysisUi(startFen = f, moves = line.drop(1).mapNotNull { it.lastMove }, line = line, orientation = Rules.sideToMove(f))
         analyse()
     }
 
@@ -186,8 +188,8 @@ private fun fmt(fen: String, l: PvLine): String {
 }
 
 @Composable
-fun AnalysisScreen(fenArg: String, onBack: () -> Unit, vm: AnalysisViewModel = hiltViewModel()) {
-    LaunchedEffect(fenArg) { vm.start(FenArg.decode(fenArg)) }
+fun AnalysisScreen(fenArg: String, onBack: () -> Unit, movesArg: String = "", vm: AnalysisViewModel = hiltViewModel()) {
+    LaunchedEffect(fenArg) { vm.start(FenArg.decode(fenArg), movesArg.split(",").filter { it.length >= 4 }.map(Mv::fromUci)) }
     val s by vm.state.collectAsStateWithLifecycle()
     val fen = s.fen
     ScreenScaffold("Stockfish analysis", onBack, subtitle = "Live engine · depth ${s.depth}${if (s.thinking) " · thinking…" else ""}", actions = {

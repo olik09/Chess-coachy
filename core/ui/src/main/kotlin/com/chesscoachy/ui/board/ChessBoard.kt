@@ -93,11 +93,15 @@ fun ChessBoard(
     overlay: BoardOverlay = BoardOverlay.EMPTY,
     piecesAlpha: Float = 1f,
     hidePieces: Boolean = false,
-    theme: BoardTheme = BoardThemes.Forest,
+    theme: BoardTheme = BoardThemes.Classic,
     showCoordinates: Boolean = true,
     /** Shows a "Checkmate" / "Stalemate" banner when the game is over in [fen]. */
     showResult: Boolean = true,
     onSquareTap: ((Int) -> Unit)? = null,
+    /** ✓ / ✗ move-feedback badge on a square. */
+    badge: MoveBadge? = null,
+    /** Slide the last-moved piece into place when the position changes. */
+    animate: Boolean = true,
     onMove: (Mv) -> Unit = {},
 ) {
     val pos = remember(fen) { Pos.fromFen(fen) }
@@ -113,6 +117,14 @@ fun ChessBoard(
     var dragPos by remember(fen) { mutableStateOf(Offset.Zero) }
     var promotion by remember(fen) { mutableStateOf<Pair<Int, Int>?>(null) }
     val currentOnMove by rememberUpdatedState(onMove)
+    val slide = remember { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(fen) {
+        val lm = lastMove
+        if (animate && lm != null && pos[lm.to] != null && dragFrom == null) {
+            slide.snapTo(0f)
+            slide.animateTo(1f, androidx.compose.animation.core.tween(180))
+        } else slide.snapTo(1f)
+    }
     val currentOnTap by rememberUpdatedState(onSquareTap)
 
     fun submit(from: Int, to: Int): Boolean {
@@ -211,19 +223,42 @@ fun ChessBoard(
                     val rankSq = if (orientation == PColor.WHITE) Sq.of(0, 7 - i) else Sq.of(7, i)
                     val fc = if (Sq.isLight(fileSq)) theme.dark else theme.light
                     val rc = if (Sq.isLight(rankSq)) theme.dark else theme.light
-                    val style = TextStyle(fontSize = (sq * 0.16f / density).sp, fontWeight = FontWeight.Bold)
-                    drawText(measurer, Sq.fileName(Sq.file(fileSq)), topLeft(fileSq) + Offset(sq * 0.80f, sq * 0.74f), style.copy(color = fc))
+                    val style = TextStyle(fontSize = (sq * 0.2f / density).sp, fontWeight = FontWeight.Bold)
+                    drawText(measurer, Sq.fileName(Sq.file(fileSq)), topLeft(fileSq) + Offset(sq * 0.77f, sq * 0.70f), style.copy(color = fc))
                     drawText(measurer, "${Sq.rank(rankSq) + 1}", topLeft(rankSq) + Offset(sq * 0.05f, sq * 0.02f), style.copy(color = rc))
                 }
             }
             // Pieces
             if (!hidePieces) {
+                val sliding = lastMove?.takeIf { slide.value < 1f }
                 for (s in 0..63) {
                     val p = pos[s] ?: continue
-                    if (s == dragFrom) continue
+                    if (s == dragFrom || s == sliding?.to) continue
                     val painter = painters[p] ?: continue
                     val tl = topLeft(s)
                     translate(tl.x, tl.y) { with(painter) { draw(sqSize, alpha = piecesAlpha) } }
+                }
+                if (sliding != null) pos[sliding.to]?.let { p ->
+                    painters[p]?.let { painter ->
+                        val a = topLeft(sliding.from); val b = topLeft(sliding.to); val v = slide.value
+                        translate(a.x + (b.x - a.x) * v, a.y + (b.y - a.y) * v) { with(painter) { draw(sqSize, alpha = piecesAlpha) } }
+                    }
+                }
+            }
+            // Move feedback badge (✓ / ✗) in the destination square's top-right corner
+            if (badge != null && slide.value >= 1f) {
+                val tl = topLeft(badge.square)
+                val c = Offset(tl.x + sq * 0.82f, tl.y + sq * 0.18f)
+                val r = sq * 0.17f
+                drawCircle(Color.White, r * 1.12f, c)
+                drawCircle(if (badge.good) Color(0xFF81B64C) else Color(0xFFFA412D), r, c)
+                val w = sq * 0.045f
+                if (badge.good) {
+                    drawLine(Color.White, Offset(c.x - r * 0.45f, c.y + r * 0.02f), Offset(c.x - r * 0.1f, c.y + r * 0.38f), w, StrokeCap.Round)
+                    drawLine(Color.White, Offset(c.x - r * 0.1f, c.y + r * 0.38f), Offset(c.x + r * 0.5f, c.y - r * 0.35f), w, StrokeCap.Round)
+                } else {
+                    drawLine(Color.White, Offset(c.x - r * 0.4f, c.y - r * 0.4f), Offset(c.x + r * 0.4f, c.y + r * 0.4f), w, StrokeCap.Round)
+                    drawLine(Color.White, Offset(c.x + r * 0.4f, c.y - r * 0.4f), Offset(c.x - r * 0.4f, c.y + r * 0.4f), w, StrokeCap.Round)
                 }
             }
             // Legal dots
