@@ -63,6 +63,16 @@ class CurriculumTest {
         }
     }
 
+    @Test fun everyLessonTeachesBeforeItTests() {
+        for (l in Curriculum.lessons) {
+            val t = com.chesscoachy.learn.LessonTheory.of(l.id)
+            assertWithMessage("${l.id} has teaching pages").that(t).isNotNull()
+            assertWithMessage("${l.id} idea").that(t!!.idea.length).isAtLeast(120)
+            assertWithMessage("${l.id} how-to-spot steps").that(t.spot.size).isAtLeast(3)
+            assertWithMessage("${l.id} common mistakes").that(t.mistakes.size).isAtLeast(2)
+        }
+    }
+
     // ------------------------------------------------------------------ content
 
     private val content: Map<String, List<PathItem>> by lazy {

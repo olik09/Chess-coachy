@@ -129,7 +129,13 @@ class AppSmokeTest {
             listOf("../core/data/src/main/assets/content/learning_path.json", "core/data/src/main/assets/content/learning_path.json").map(::File).first { it.exists() }.readText(),
         ).getValue("l01")
         click("Start Lesson"); waitText("Before every move, scan", 30_000); Thread.sleep(600); shot("02b_lesson_hook")
-        click("Try it"); Thread.sleep(600); shot("02c_lesson_guided")
+        click("Next ▶"); waitText("HOW TO SPOT IT"); shot("02b2_lesson_spot")
+        click("Next ▶"); waitText("COMMON MISTAKES"); shot("02b3_lesson_mistakes")
+        click("Next ▶"); waitText("WORKED EXAMPLE"); shot("02b4_lesson_example_start")
+        click("Show solution ▶"); compose.mainClock.advanceTimeBy(400); shot("02b5_lesson_example_move1")
+        repeat(8) { if (compose.onAllNodesWithText("Next move ▶").fetchSemanticsNodes().isNotEmpty()) click("Next move ▶") }
+        waitText("Try it yourself"); waitText("Check it yourself"); shot("02b6_lesson_example_done")
+        click("Try it yourself"); Thread.sleep(600); shot("02c_lesson_guided")
         val g = items[1]
         val side = com.chesscoachy.chess.Rules.sideToMove(g.start)
         val wrongMove = com.chesscoachy.chess.Rules.legalMoves(g.start).first { it !in g.accepted(0) }
@@ -144,6 +150,10 @@ class AppSmokeTest {
             if (i + 2 < g.sol.size) { compose.mainClock.advanceTimeBy(1500); waitText("They reply", 10_000) }
         }
         waitText("Continue", 10_000); Thread.sleep(400); shot("02f_lesson_guided_solved")
+        // "Check it yourself" opens the ORIGINAL position with the solution loaded (step forward with ▶)
+        click("Check it yourself with Stockfish"); waitText("Stockfish's top lines", 30_000)
+        waitText("Start"); Thread.sleep(500); shot("02f2_lesson_check_with_stockfish")
+        back()
         click("Continue"); waitText("Challenge 1", 10_000); Thread.sleep(500); shot("02g_lesson_challenge")
         back()
 

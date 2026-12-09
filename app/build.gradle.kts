@@ -17,8 +17,8 @@ android {
         applicationId = "com.chesscoachy"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "2.0.1"
+        versionCode = 12
+        versionName = "2.1.0"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 

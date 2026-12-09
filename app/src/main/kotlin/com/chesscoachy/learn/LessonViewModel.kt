@@ -30,7 +30,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class LessonStep { LOADING, HOOK, GUIDED, CHALLENGE, SUMMARY, MISSING }
+enum class LessonStep { LOADING, HOOK, SPOT, MISTAKES, EXAMPLE, GUIDED, CHALLENGE, SUMMARY, MISSING }
+
+/** Steps before the first interactive position: idea, how to spot it, mistakes, worked example. */
+const val TEACH_STEPS = 4
 enum class BubbleTone { NEUTRAL, GOOD, BAD, HINT }
 enum class Pulse { NONE, GOOD, BAD, CAPTURE }
 
@@ -68,9 +71,18 @@ data class LessonUi(
     val nextLessonId: String? = null,
     val pulse: Pulse = Pulse.NONE,
     val pulseId: Long = 0,
+    val theory: Theory? = null,
+    /** Worked example: its position, solution, and how many of its moves are on the board. */
+    val exampleStart: String = "",
+    val exampleSolution: List<Mv> = emptyList(),
+    val exampleIndex: Int = 0,
+    /** Position + line to open in the analysis board ("Check it yourself with Stockfish"). */
+    val analysisStart: String = "",
+    val analysisMoves: List<Mv> = emptyList(),
 ) {
+    val teaching: Boolean get() = step == LessonStep.HOOK || step == LessonStep.SPOT || step == LessonStep.MISTAKES || step == LessonStep.EXAMPLE
     val canShowSolution: Boolean get() = (step == LessonStep.CHALLENGE || step == LessonStep.GUIDED) && !solved && mistakes >= 3
-    val challengeNumber: Int get() = (stepIndex - 1).coerceAtLeast(0)
+    val challengeNumber: Int get() = (stepIndex - TEACH_STEPS).coerceAtLeast(0)
 }
 
 @HiltViewModel
@@ -95,14 +107,14 @@ class LessonViewModel @Inject constructor(
         if (_s.value.lesson?.id == id) return
         val l = Curriculum.lesson(id) ?: return
         val tier = Curriculum.tierOf(id)
-        _s.value = LessonUi(lesson = l, tier = tier, unit = Curriculum.unitOf(id), nextLessonId = Curriculum.next(id)?.id, blitzAvailable = tier.timed)
+        _s.value = LessonUi(lesson = l, tier = tier, unit = Curriculum.unitOf(id), nextLessonId = Curriculum.next(id)?.id, blitzAvailable = tier.timed, theory = LessonTheory.of(id))
         viewModelScope.launch {
             learnRepo.setCurrent(id)
             val p = learnRepo.progress.first()
             val pos = content.positions(id, Curriculum.challengeCount(tier.number))
             if (pos == null) { _s.update { it.copy(step = LessonStep.MISSING) }; return@launch }
             positions = pos
-            _s.update { it.copy(blitzOn = tier.timed && p.blitzTimer, totalSteps = 2 + pos.challenges.size) }
+            _s.update { it.copy(blitzOn = tier.timed && p.blitzTimer, totalSteps = TEACH_STEPS + 1 + pos.challenges.size) }
             showHook()
         }
     }
@@ -118,8 +130,52 @@ class LessonViewModel @Inject constructor(
             it.copy(
                 step = LessonStep.HOOK, stepIndex = 0, fen = h.start, orientation = orientation, lastMove = h.lastMove,
                 interactive = false, overlay = hookOverlay(h.start, mv), badge = null, bubble = it.lesson!!.hook, tone = BubbleTone.NEUTRAL,
-                caption = "Example: ${Rules.san(h.start, mv)} — ${LessonCoach.why(h.start, mv)}", solved = true, timerLeft = null,
+                caption = "In this position: ${Rules.san(h.start, mv)} — ${LessonCoach.why(h.start, mv)}", solved = true, timerLeft = null,
+                exampleStart = h.start, exampleSolution = h.solution, exampleIndex = 0, analysisStart = h.start, analysisMoves = h.solution,
             )
+        }
+    }
+
+    /** Teaching pages share the hook's board (with the idea drawn on it). */
+    private fun showPage(step: LessonStep, index: Int, bubble: String) {
+        val h = positions?.hook ?: return
+        _s.update {
+            it.copy(step = step, stepIndex = index, fen = h.start, lastMove = h.lastMove, overlay = hookOverlay(h.start, h.solution.first()),
+                badge = null, bubble = bubble, tone = BubbleTone.NEUTRAL, interactive = false, solved = true)
+        }
+    }
+
+    fun exampleTo(played: Int) = showExample(played)
+
+    private fun showExample(played: Int) {
+        val s = _s.value
+        val sol = s.exampleSolution
+        val n = played.coerceIn(0, sol.size)
+        val fen = Rules.playAll(s.exampleStart, sol.take(n)) ?: return
+        val last = sol.getOrNull(n - 1) ?: positions?.hook?.lastMove
+        val solver = Rules.sideToMove(s.exampleStart)
+        val bubble = when {
+            n == 0 -> "Worked example — ${solver.label} to move. Look for the idea yourself, then press Next ▶ to see the solution one move at a time."
+            n >= sol.size -> "That's the whole idea. " + runCatching { com.chesscoachy.coach.MoveExplainer.summary(s.exampleStart, sol, solver, verifiedWin = true) }.getOrDefault("") + " Now it's your turn."
+            n % 2 == 1 -> "Move $n of ${sol.size}: ${Rules.san(Rules.playAll(s.exampleStart, sol.take(n - 1))!!, sol[n - 1])} — read why below."
+            else -> "They reply ${Rules.san(Rules.playAll(s.exampleStart, sol.take(n - 1))!!, sol[n - 1])}. Press Next ▶."
+        }
+        val mv = sol.getOrNull(n - 1)
+        _s.update {
+            it.copy(step = LessonStep.EXAMPLE, stepIndex = 3, fen = fen, lastMove = last, exampleIndex = n, bubble = bubble, tone = BubbleTone.NEUTRAL,
+                overlay = if (mv != null && (n - 1) % 2 == 0) BoardOverlay.arrow(mv, Coach.Good) else BoardOverlay.EMPTY,
+                badge = if (mv != null && (n - 1) % 2 == 0) MoveBadge(mv.to, true) else null, interactive = false, solved = true, caption = null)
+        }
+    }
+
+    /** ◀ Back on the teaching pages. */
+    fun back() {
+        val s = _s.value
+        when (s.step) {
+            LessonStep.SPOT -> showHook()
+            LessonStep.MISTAKES -> showPage(LessonStep.SPOT, 1, "How to spot it")
+            LessonStep.EXAMPLE -> if (s.exampleIndex > 0) showExample(s.exampleIndex - 1) else showPage(LessonStep.MISTAKES, 2, "Common mistakes")
+            else -> Unit
         }
     }
 
@@ -152,6 +208,7 @@ class LessonViewModel @Inject constructor(
                 step = step, stepIndex = index, fen = it0.start, orientation = side, lastMove = it0.lastMove, interactive = true,
                 overlay = BoardOverlay.EMPTY, badge = null, bubble = bubble, tone = BubbleTone.NEUTRAL, caption = null,
                 hintsUsed = 0, mistakes = 0, solved = false, solutionShown = false, busy = false, timerLeft = null,
+                analysisStart = it0.start, analysisMoves = it0.solution,
             )
         }
         val secs = _s.value.tier?.blitzTimerSeconds
@@ -180,7 +237,10 @@ class LessonViewModel @Inject constructor(
         val s = _s.value
         val pos = positions ?: return
         when (s.step) {
-            LessonStep.HOOK -> startItem(pos.guided, LessonStep.GUIDED, 1)
+            LessonStep.HOOK -> if (s.theory != null) showPage(LessonStep.SPOT, 1, "How to spot it") else showExample(0)
+            LessonStep.SPOT -> showPage(LessonStep.MISTAKES, 2, "Common mistakes")
+            LessonStep.MISTAKES -> showExample(0)
+            LessonStep.EXAMPLE -> if (s.exampleIndex < s.exampleSolution.size) showExample(s.exampleIndex + 1) else startItem(pos.guided, LessonStep.GUIDED, TEACH_STEPS)
             LessonStep.GUIDED -> if (s.solved) nextChallenge(0)
             LessonStep.CHALLENGE -> if (s.solved) {
                 val scores = s.scores + PathProgress.challengeScore(true, s.mistakes, s.hintsUsed, s.solutionShown)
@@ -194,7 +254,7 @@ class LessonViewModel @Inject constructor(
     private fun nextChallenge(i: Int) {
         val pos = positions ?: return
         val c = pos.challenges.getOrNull(i)
-        if (c == null) finishLesson() else startItem(c, LessonStep.CHALLENGE, 2 + i)
+        if (c == null) finishLesson() else startItem(c, LessonStep.CHALLENGE, TEACH_STEPS + 1 + i)
     }
 
     private fun finishLesson() {

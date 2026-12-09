@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -237,7 +238,7 @@ private fun ToggleRow(title: String, sub: String, checked: Boolean, onChange: (B
 // ====================================================================== Lesson
 
 @Composable
-fun LessonScreen(id: String, onClose: () -> Unit, onOpenLesson: (String) -> Unit, onAnalyze: (String) -> Unit = {}, vm: LessonViewModel = hiltViewModel()) {
+fun LessonScreen(id: String, onClose: () -> Unit, onOpenLesson: (String) -> Unit, onAnalyze: (String, List<com.chesscoachy.chess.Mv>) -> Unit = { _, _ -> }, vm: LessonViewModel = hiltViewModel()) {
     LaunchedEffect(id) { vm.open(id) }
     val s by vm.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
@@ -288,7 +289,7 @@ private fun CoachBubble(text: String, tone: BubbleTone) {
 }
 
 @Composable
-private fun LessonBody(s: LessonUi, vm: LessonViewModel, onAnalyze: (String) -> Unit) {
+private fun LessonBody(s: LessonUi, vm: LessonViewModel, onAnalyze: (String, List<com.chesscoachy.chess.Mv>) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         CoachBubble(s.bubble, s.tone)
         // Edge-to-edge board
@@ -297,7 +298,8 @@ private fun LessonBody(s: LessonUi, vm: LessonViewModel, onAnalyze: (String) -> 
             interactive = s.interactive, movableColor = s.orientation, overlay = s.overlay, badge = s.badge, onMove = vm::move,
         )
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            s.caption?.let { Text(it, color = Brand.Text, style = MaterialTheme.typography.bodyMedium) }
+            TeachingContent(s, vm)
+            if (s.step == LessonStep.HOOK) s.caption?.let { Text(it, color = Brand.Text, style = MaterialTheme.typography.bodyMedium) }
             if (s.step == LessonStep.CHALLENGE) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Challenge ${s.challengeNumber} of ${s.totalSteps - 2}", color = Brand.TextDim, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
                 s.timerLeft?.let { t ->
@@ -308,7 +310,17 @@ private fun LessonBody(s: LessonUi, vm: LessonViewModel, onAnalyze: (String) -> 
                     Switch(checked = s.blitzOn, onCheckedChange = vm::toggleBlitz, colors = SwitchDefaults.colors(checkedTrackColor = Brand.Green), modifier = Modifier.padding(start = 4.dp))
                 }
             }
-            if (s.solved && s.step != LessonStep.HOOK) TextButton(onClick = { onAnalyze(s.fen) }) { Text("🔍 Check it yourself with Stockfish", color = Brand.TextDim) }
+            val showAnalyze = (s.solved && (s.step == LessonStep.GUIDED || s.step == LessonStep.CHALLENGE)) ||
+                (s.step == LessonStep.EXAMPLE && s.exampleIndex >= s.exampleSolution.size)
+            if (showAnalyze && s.analysisStart.isNotEmpty()) OutlinedButton(
+                onClick = { onAnalyze(s.analysisStart, s.analysisMoves) },
+                shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().height(50.dp),
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, Brand.Green),
+            ) {
+                Icon(Icons.Filled.Search, null, tint = Brand.Green)
+                Spacer(Modifier.width(8.dp))
+                Text("Check it yourself with Stockfish", color = Brand.Text, fontWeight = FontWeight.Bold)
+            }
         }
         ActionBar(s, vm)
     }
@@ -317,6 +329,22 @@ private fun LessonBody(s: LessonUi, vm: LessonViewModel, onAnalyze: (String) -> 
 @Composable
 private fun ActionBar(s: LessonUi, vm: LessonViewModel) {
     Row(Modifier.fillMaxWidth().background(Brand.Card).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (s.teaching) {
+            OutlinedButton(onClick = vm::back, enabled = s.step != LessonStep.HOOK, shape = RoundedCornerShape(12.dp), modifier = Modifier.height(50.dp)) {
+                Text("◀ Back", color = if (s.step != LessonStep.HOOK) Brand.Text else Brand.TextDim)
+            }
+            Spacer(Modifier.weight(1f))
+            val label = when {
+                s.step == LessonStep.EXAMPLE && s.exampleIndex < s.exampleSolution.size -> if (s.exampleIndex == 0) "Show solution ▶" else "Next move ▶"
+                s.step == LessonStep.EXAMPLE -> "Try it yourself ▶"
+                else -> "Next ▶"
+            }
+            Button(
+                onClick = vm::next, colors = ButtonDefaults.buttonColors(containerColor = Brand.Green, contentColor = Color.White),
+                shape = RoundedCornerShape(12.dp), modifier = Modifier.height(50.dp),
+            ) { Text(label, fontWeight = FontWeight.Black, fontSize = 16.sp) }
+            return@Row
+        }
         val solving = (s.step == LessonStep.GUIDED || s.step == LessonStep.CHALLENGE) && !s.solved
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = solving && s.interactive && s.hintsUsed < 3) { vm.hint() }.padding(horizontal = 8.dp).alpha(if (solving) 1f else 0.35f)) {
             Icon(Icons.Filled.Lightbulb, "Hint", tint = Brand.Gold)
@@ -329,10 +357,10 @@ private fun ActionBar(s: LessonUi, vm: LessonViewModel) {
         Spacer(Modifier.weight(1f))
         when {
             s.canShowSolution && !s.busy -> OutlinedButton(onClick = vm::showSolution, shape = RoundedCornerShape(12.dp)) { Text("Show solution", color = Brand.Gold) }
-            s.step == LessonStep.HOOK || s.solved -> Button(
+            s.solved -> Button(
                 onClick = vm::next, enabled = !s.busy, colors = ButtonDefaults.buttonColors(containerColor = Brand.Green, contentColor = Color.White),
                 shape = RoundedCornerShape(12.dp), modifier = Modifier.height(50.dp),
-            ) { Text(if (s.step == LessonStep.HOOK) "Try it ▶" else "Continue ▶", fontWeight = FontWeight.Black, fontSize = 16.sp) }
+            ) { Text("Continue ▶", fontWeight = FontWeight.Black, fontSize = 16.sp) }
             else -> Text(if (s.busy) "…" else "Your move", color = Brand.TextDim, modifier = Modifier.padding(end = 8.dp))
         }
     }
@@ -364,5 +392,45 @@ private fun Summary(s: LessonUi, onClose: () -> Unit, onOpenLesson: (String) -> 
             OutlinedButton(onClick = onReplay, shape = RoundedCornerShape(12.dp)) { Text("Replay", color = Brand.Text) }
             OutlinedButton(onClick = onClose, shape = RoundedCornerShape(12.dp)) { Text("Back to path", color = Brand.Text) }
         }
+    }
+}
+
+/** Below the board on the teaching pages: the idea, how to spot it, common mistakes, the worked example. */
+@Composable
+private fun TeachingContent(s: LessonUi, vm: LessonViewModel) {
+    val t = s.theory
+    when (s.step) {
+        LessonStep.HOOK -> if (t != null) {
+            Text("THE IDEA", color = Brand.Green, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge)
+            Text(t.idea, color = Brand.Text, style = MaterialTheme.typography.bodyLarge)
+        }
+        LessonStep.SPOT -> if (t != null) {
+            Text("HOW TO SPOT IT", color = Brand.Green, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge)
+            t.spot.forEachIndexed { i, step ->
+                Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 6.dp)) {
+                    Box(Modifier.size(28.dp).clip(CircleShape).background(Brand.Green), contentAlignment = Alignment.Center) {
+                        Text("${i + 1}", color = Color.White, fontWeight = FontWeight.Black)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(step, color = Brand.Text, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+        LessonStep.MISTAKES -> if (t != null) {
+            Text("COMMON MISTAKES", color = Brand.Red, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge)
+            t.mistakes.forEach { m ->
+                Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 6.dp)) {
+                    Text("✗", color = Brand.Red, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(m, color = Brand.Text, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+            Text("Next: a full worked example, move by move.", color = Brand.TextDim, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+        }
+        LessonStep.EXAMPLE -> {
+            Text("WORKED EXAMPLE · move ${s.exampleIndex} of ${s.exampleSolution.size}", color = Brand.Green, fontWeight = FontWeight.Black, style = MaterialTheme.typography.labelLarge)
+            com.chesscoachy.common.WhyItWorks(s.exampleStart, s.exampleSolution, if (s.exampleIndex > 0) s.exampleIndex - 1 else null, progressive = true) { vm.exampleTo(it + 1) }
+        }
+        else -> Unit
     }
 }
