@@ -1,0 +1,91 @@
+name: Release
+
+# Publishes a GitHub release with the APK whenever the app's versionName changes on the main
+# branch. Bump versionName (and versionCode) in app/build.gradle.kts, merge, and the release
+# v<versionName> appears with Coachy-<versionName>.apk attached. A version that already has a
+# release is skipped, so unrelated pushes never create duplicates.
+# It can also be started by hand from the Actions tab ("Run workflow").
+
+on:
+  push:
+    branches: [claude/chess-coachy-app]
+    paths:
+      - app/build.gradle.kts
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version
+        id: version
+        run: |
+          version=$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          if [ -z "$version" ]; then echo "::error::versionName not found in app/build.gradle.kts"; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release v$version already exists — nothing to do."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: actions/setup-java@v4
+        if: steps.version.outputs.exists == 'false'
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+        if: steps.version.outputs.exists == 'false'
+        with:
+          # The default also asks for the legacy 'tools' package, which cmdline-tools 16 no longer has.
+          packages: platform-tools
+      - name: Install NDK and CMake
+        if: steps.version.outputs.exists == 'false'
+        run: sdkmanager "ndk;28.2.13676358" "cmake;3.22.1" "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.version.outputs.exists == 'false'
+
+      - name: Test
+        if: steps.version.outputs.exists == 'false'
+        run: ./gradlew :core:chess:test :core:data:testDebugUnitTest :core:coach:testDebugUnitTest
+
+      - name: Build release APK
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          ./gradlew :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "Coachy-${{ steps.version.outputs.version }}.apk"
+          sha256sum "Coachy-${{ steps.version.outputs.version }}.apk" | cut -d' ' -f1 > apk.sha256
+
+      - name: Publish release
+        if: steps.version.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          {
+            echo "**Install:** download \`Coachy-${VERSION}.apk\` below and open it on your Android phone (Android 8.0+). You may need to allow installs from your browser or file manager."
+            echo
+            echo "SHA-256: \`$(cat apk.sha256)\`"
+          } > notes.md
+          gh release create "$TAG" "Coachy-${VERSION}.apk" \
+            --target "$GITHUB_SHA" \
+            --title "Coachy ${VERSION}" \
+            --notes-file notes.md \
+            --generate-notes
