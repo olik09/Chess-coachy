@@ -1,7 +1,5 @@
 package com.chesscoachy
 
-import com.chesscoachy.learn.CardBoards
-import com.chesscoachy.learn.Curriculum
 import com.chesscoachy.learn.DrillGenerator
 import com.chesscoachy.learn.DrillKind
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -50,13 +48,6 @@ class DrillDumpTest {
                 put("solution", JsonArray(q.solution.map { JsonPrimitive(it.uci) }))
                 put("options", JsonArray(q.options.map { JsonPrimitive(it) })); put("correct", q.correct)
                 put("explanation", q.explanation)
-            }.toString()); out.newLine()
-        }
-        for (l in Curriculum.lessons) for (c in l.cards) {
-            val b = CardBoards.build(c) ?: continue
-            out.write(buildJsonObject {
-                put("kind", "CARD"); put("lesson", l.id); put("title", c.title); put("fen", b.fen); put("text", c.text)
-                put("caption", b.caption ?: ""); put("arrows", JsonArray(c.arrows.map { JsonPrimitive(it) }))
             }.toString()); out.newLine()
         }
         out.close()

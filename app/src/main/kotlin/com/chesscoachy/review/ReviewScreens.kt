@@ -39,7 +39,7 @@ import com.chesscoachy.ui.board.ChessBoard
 import com.chesscoachy.ui.theme.Coach
 
 @Composable
-fun ReviewScreen(onBack: () -> Unit, onAnalyze: (String) -> Unit = {}, vm: SolveViewModel = hiltViewModel()) {
+fun ReviewScreen(onBack: () -> Unit, onAnalyze: (String, List<com.chesscoachy.chess.Mv>) -> Unit = { _, _ -> }, vm: SolveViewModel = hiltViewModel()) {
     var inSession by remember { mutableStateOf(false) }
     val counts by vm.blindspots.collectAsStateWithLifecycle()
     if (inSession) {
@@ -75,13 +75,13 @@ fun ReviewScreen(onBack: () -> Unit, onAnalyze: (String) -> Unit = {}, vm: Solve
 }
 
 @Composable
-fun DailyScreen(onBack: () -> Unit, onAnalyze: (String) -> Unit = {}, vm: SolveViewModel = hiltViewModel()) {
+fun DailyScreen(onBack: () -> Unit, onAnalyze: (String, List<com.chesscoachy.chess.Mv>) -> Unit = { _, _ -> }, vm: SolveViewModel = hiltViewModel()) {
     LaunchedEffect(Unit) { vm.startDaily() }
     SolveBody("Daily Puzzles", onBack, vm, onAnalyze)
 }
 
 @Composable
-private fun SolveBody(title: String, onBack: () -> Unit, vm: SolveViewModel, onAnalyze: (String) -> Unit) {
+private fun SolveBody(title: String, onBack: () -> Unit, vm: SolveViewModel, onAnalyze: (String, List<com.chesscoachy.chess.Mv>) -> Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
     ScreenScaffold(title, onBack, subtitle = if (s.queue.isEmpty()) null else "${(s.index + 1).coerceAtMost(s.queue.size)}/${s.queue.size} · ${s.solved} solved") { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -117,7 +117,7 @@ private fun SolveBody(title: String, onBack: () -> Unit, vm: SolveViewModel, onA
                 tip = "RADAR in 10 seconds: R — what do they threaten? A — what's loose? D — list your checks, captures, threats. Then pick the most forcing one that works.")
             s.ratingDelta?.let { Text("Rating ${if (it >= 0) "+" else ""}$it", color = if (it >= 0) Coach.Good else Coach.Bad) }
             if (s.status != null && !s.interactive) {
-                androidx.compose.material3.OutlinedButton(onClick = { onAnalyze(item.fen) }, modifier = Modifier.fillMaxWidth()) { androidx.compose.material3.Text("🔍 Analyze with Stockfish") }
+                androidx.compose.material3.OutlinedButton(onClick = { onAnalyze(item.fen, item.solution) }, modifier = Modifier.fillMaxWidth()) { androidx.compose.material3.Text("🔍 Check the solution with Stockfish") }
                 Button(onClick = vm::next) { Text("Next") }
             }
             Spacer(Modifier.height(24.dp))

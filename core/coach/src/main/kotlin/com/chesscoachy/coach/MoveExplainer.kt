@@ -118,7 +118,10 @@ object MoveExplainer {
         return Attacks.see(b, mv.to, p.color.opposite) > took + 50
     }
 
-    private fun attackerMove(fen: String, after: String, mv: Mv): String {
+    private fun attackerMove(fen: String, after: String, mv: Mv): String = attackerFacts(fen, after, mv).joinToString(" ")
+
+    /** The facts about a move, most basic first ("Knight to c7.", "Check: …", "FORK: …"). */
+    fun attackerFacts(fen: String, after: String, mv: Mv): List<String> {
         val before = Pos.fromFen(fen); val pos = Pos.fromFen(after)
         val me = before.sideToMove; val them = me.opposite
         val piece = pos[mv.to]!!  // after promotion this is the new piece
@@ -146,7 +149,7 @@ object MoveExplainer {
         val checkers = Attacks.attackers(pos.board, kSq, me)
         if (Rules.isCheckmate(after)) {
             facts += "CHECKMATE: the king is attacked, every escape square is covered, and the check can't be blocked or captured."
-            return facts.joinToString(" ")
+            return facts
         }
         when {
             checkers.size >= 2 -> facts += "DOUBLE CHECK — two pieces give check at once, so only a king move can answer it."
@@ -213,7 +216,7 @@ object MoveExplainer {
 
         // Sacrifice
         if (isSacrifice(fen, after, mv)) facts += "This is a SACRIFICE: they can take the ${piece.kind.label}, but see what follows."
-        return facts.joinToString(" ")
+        return facts
     }
 
     private fun defenderMove(fen: String, after: String, mv: Mv, wasCheck: Boolean, sacrificeSquare: Int?): String {

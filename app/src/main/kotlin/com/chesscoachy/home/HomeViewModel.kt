@@ -58,8 +58,8 @@ class HomeViewModel @Inject constructor(
         val items = mutableListOf<PlanItem>()
         val pathDone = com.chesscoachy.learn.Curriculum.lessons.all { it.id in learn.completed }
         if (!pathDone) {
-            val cur = with(com.chesscoachy.learn.Curriculum) { lessons.firstOrNull { it.id !in learn.completed } ?: lessons.first() }
-            items += PlanItem("Lesson: ${cur.title}", "Your next step on the Learning Path. ${cur.goal}", Routes.lesson(cur.id), 10)
+            val cur = com.chesscoachy.learn.PathProgress.resume(learn)
+            items += PlanItem("Lesson ${cur.number}: ${cur.title}", "Your next step on the Learning Path (${cur.minutes} min).", Routes.lesson(cur.id), cur.minutes)
         }
         items += PlanItem("Warm-up: Scan (Learn mode)", "3 positions. Ask the 4 questions a 2000 asks every move.", Routes.SCAN, 5)
         if (due > 0) items += PlanItem("Blindspot Review", "$due position(s) you missed are due today.", Routes.REVIEW, 5)

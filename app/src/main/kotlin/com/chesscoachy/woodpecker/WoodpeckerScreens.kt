@@ -68,7 +68,7 @@ fun WoodpeckerScreen(onBack: () -> Unit, onRun: (String) -> Unit, vm: Woodpecker
 }
 
 @Composable
-fun WoodpeckerRunScreen(setId: String, onBack: () -> Unit, onAnalyze: (String) -> Unit = {}, vm: WoodpeckerRunViewModel = hiltViewModel()) {
+fun WoodpeckerRunScreen(setId: String, onBack: () -> Unit, onAnalyze: (String) -> Unit = {}, onAnalyzeLine: ((String, List<com.chesscoachy.chess.Mv>) -> Unit)? = null, vm: WoodpeckerRunViewModel = hiltViewModel()) {
     LaunchedEffect(setId) { vm.open(setId) }
     val s by vm.state.collectAsStateWithLifecycle()
     val total = s.set?.puzzles?.size ?: 50
@@ -99,7 +99,7 @@ fun WoodpeckerRunScreen(setId: String, onBack: () -> Unit, onAnalyze: (String) -
             if (replaying) s.puzzle?.let { p -> com.chesscoachy.common.WhyItWorks(p.startFen, p.solution, s.replayIndex - 2) { vm.replayTo(it + 2) } }
             if (s.interactive && s.status == null) com.chesscoachy.common.HintLadder(s.hints, s.hintsUsed, vm::hint, tip = if (s.cycle == 1) "Ask in order: Checks? Captures? Threats? Then look for the pattern (fork, pin, mate…). Speed comes from recognising patterns, so learn each one well in cycle 1." else null)
             if (s.status != null && !s.interactive) {
-                androidx.compose.material3.OutlinedButton(onClick = { onAnalyze(s.puzzle?.startFen ?: s.fen) }, modifier = Modifier.fillMaxWidth()) { androidx.compose.material3.Text("🔍 Analyze with Stockfish") }
+                androidx.compose.material3.OutlinedButton(onClick = { val p = s.puzzle; if (p != null && onAnalyzeLine != null) onAnalyzeLine(p.startFen, p.solution) else onAnalyze(p?.startFen ?: s.fen) }, modifier = Modifier.fillMaxWidth()) { androidx.compose.material3.Text("🔍 Check the solution with Stockfish") }
                 Button(onClick = vm::next) { Text("Next pattern") }
             }
             Spacer(Modifier.height(24.dp))
