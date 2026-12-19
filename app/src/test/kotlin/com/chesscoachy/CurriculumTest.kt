@@ -149,6 +149,33 @@ class CurriculumTest {
         assertThat(PathProgress.starsIn(Curriculum.tiers[0], one)).isEqualTo(2)
     }
 
+    @Test fun resumeAlwaysPointsAtTheFirstUnfinishedLesson() {
+        val ids = Curriculum.lessons.map { it.id }
+        // Every lesson is a bite-sized 2–4 minutes, so "Continue" always shows a sensible time.
+        Curriculum.lessons.forEach { assertWithMessage("${it.id} minutes").that(it.minutes).isIn(2..4) }
+        // Lessons 1–3 done → resume at 4, with its minutes
+        val p = LearnProgress(completed = ids.take(3).toSet())
+        assertThat(PathProgress.resume(p).id).isEqualTo(ids[3])
+        assertThat(PathProgress.resume(p).minutes).isIn(2..4)
+        // Unlock-all with a gap (1 and 3 done, 2 not): the first unfinished lesson wins
+        val gap = LearnProgress(completed = setOf(ids[0], ids[2]), unlockAll = true)
+        assertThat(PathProgress.resume(gap).id).isEqualTo(ids[1])
+        // A remembered current lesson that is still locked is ignored
+        val lockedCurrent = LearnProgress(current = ids[10])
+        assertThat(PathProgress.resume(lockedCurrent).id).isEqualTo(ids[0])
+        // …but an unlocked, unfinished current lesson is resumed
+        val opened = LearnProgress(completed = ids.take(5).toSet(), current = ids[5])
+        assertThat(PathProgress.resume(opened).id).isEqualTo(ids[5])
+        // Everything done → the last lesson (no crash, nothing out of range)
+        assertThat(PathProgress.resume(LearnProgress(completed = ids.toSet())).id).isEqualTo(ids.last())
+    }
+
+    @Test fun analysisRouteStaysBounded() {
+        val moves = List(500) { com.chesscoachy.chess.Mv.fromUci("e2e4") }
+        val route = com.chesscoachy.nav.Routes.analysis(com.chesscoachy.chess.START_FEN, moves)
+        assertThat(route.substringAfter("?moves=").split(",")).hasSize(com.chesscoachy.nav.Routes.MAX_ANALYSIS_MOVES)
+    }
+
     @Test fun starsFollowAccuracy() {
         assertThat(PathProgress.challengeScore(solved = true, mistakes = 0, hints = 0, solutionShown = false)).isEqualTo(1.0)
         assertThat(PathProgress.challengeScore(solved = true, mistakes = 1, hints = 0, solutionShown = false)).isEqualTo(0.5)

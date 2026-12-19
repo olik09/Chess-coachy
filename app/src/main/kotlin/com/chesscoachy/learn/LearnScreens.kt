@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -294,7 +297,7 @@ private fun LessonBody(s: LessonUi, vm: LessonViewModel, onAnalyze: (String, Lis
         CoachBubble(s.bubble, s.tone)
         // Edge-to-edge board
         ChessBoard(
-            fen = s.fen, modifier = Modifier.fillMaxWidth().testTag("lessonBoard"), orientation = s.orientation, lastMove = s.lastMove,
+            fen = s.fen, modifier = Modifier.fillMaxWidth().testTag("lessonBoard").semantics { contentDescription = "Chess board, ${s.orientation.label} to move" }, orientation = s.orientation, lastMove = s.lastMove,
             interactive = s.interactive, movableColor = s.orientation, overlay = s.overlay, badge = s.badge, onMove = vm::move,
         )
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -346,11 +349,11 @@ private fun ActionBar(s: LessonUi, vm: LessonViewModel) {
             return@Row
         }
         val solving = (s.step == LessonStep.GUIDED || s.step == LessonStep.CHALLENGE) && !s.solved
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = solving && s.interactive && s.hintsUsed < 3) { vm.hint() }.padding(horizontal = 8.dp).alpha(if (solving) 1f else 0.35f)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, enabled = solving && s.interactive && s.hintsUsed < 3) { vm.hint() }.padding(horizontal = 8.dp).alpha(if (solving) 1f else 0.35f)) {
             Icon(Icons.Filled.Lightbulb, "Hint", tint = Brand.Gold)
             Text(if (s.hintsUsed == 0) "Hint" else "Hint ${s.hintsUsed}/3", color = Brand.TextDim, style = MaterialTheme.typography.labelSmall)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(enabled = solving && !s.busy) { vm.retry() }.padding(horizontal = 8.dp).alpha(if (solving) 1f else 0.35f)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, enabled = solving && !s.busy) { vm.retry() }.padding(horizontal = 8.dp).alpha(if (solving) 1f else 0.35f)) {
             Icon(Icons.Filled.Refresh, "Retry", tint = Brand.TextDim)
             Text("Retry", color = Brand.TextDim, style = MaterialTheme.typography.labelSmall)
         }

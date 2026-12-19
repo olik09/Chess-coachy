@@ -34,7 +34,15 @@ object Routes {
     fun lesson(id: String) = "lesson/$id"
     fun analysis(fen: String = com.chesscoachy.chess.START_FEN) = "analysis/${com.chesscoachy.analysis.FenArg.encode(fen)}"
     /** Analysis board opened at [fen] with [moves] loaded as a line you can step through. */
-    fun analysis(fen: String, moves: List<com.chesscoachy.chess.Mv>) = analysis(fen) + "?moves=" + moves.joinToString(",") { it.uci }
+    /**
+     * Analysis board opened at [fen] with [moves] loaded as a line to step through.
+     * The line travels in the route string (≈5 chars per move). Navigation routes have no hard
+     * length limit, but we keep them small: lesson and puzzle solutions are ≤ 7 moves, and anything
+     * past [MAX_ANALYSIS_MOVES] is dropped rather than building a huge route.
+     */
+    fun analysis(fen: String, moves: List<com.chesscoachy.chess.Mv>) =
+        analysis(fen) + "?moves=" + moves.take(MAX_ANALYSIS_MOVES).joinToString(",") { it.uci }
+    const val MAX_ANALYSIS_MOVES = 120
     const val FUNNEL = "funnel"
     const val STRUCTURES = "structures"
     const val TRAPS = "traps"
